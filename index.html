@@ -222,6 +222,7 @@ function completeProfile(parsed){
   if(!parsed.v6)parsed.v6=blankState().v6;
   return parsed;
 }
+const LINKED_RANGE={e036:'e117',e038:'e118',e094:'e118',e095:'e118'};
 let S=loadState(), tab='home', cat='All', search='', chosen='e004', editId=null, activeSessionId=null, chosenTime=localTime(new Date()), messageQueue=[];
 const CACHE = {};
 function resetDerived(){
@@ -295,7 +296,6 @@ function logWhen(l){
   return NaN;
 }
 function logId(l){return l.at||l.logId;}
-const LINKED_RANGE={e036:'e117',e038:'e118',e094:'e118',e095:'e118'};
 function holdDurations(l){return Array.isArray(l.holds)&&l.holds.length?l.holds:[n(l.value)];}
 function parseHoldDurations(raw){
  const parts=String(raw).split(',').map(x=>x.trim());
@@ -845,7 +845,7 @@ function challengeAction(cid){const c=S.v3.active.find(x=>x.cid===cid);if(c?.ex)
 function seenStats(id){const z=stats(id),e=ex(id);if(!z.sessions&&!(e.mode==='range'&&Object.keys(z.rangeBySide).length))return 'Not yet attempted';if(e.mode==='sets')return `${z.topLoad} kg top load · ${Math.round(z.e1rm)} kg est. 1RM · ${Math.round(z.bestVolume)} kg×reps best volume · ${Object.entries(z.repsAtLoad).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,3).map(([kg,reps])=>`${reps} reps @ ${kg} kg`).join(' / ')}`;
  if(e.mode==='bodysets')return `${z.bestSet} consecutive · ${z.bestSessionReps} in one session`;
  if(e.mode==='range')return Object.entries(z.rangeBySide).map(([k,v])=>`${k}: ${v} cm`).join(' · ');
- if(e.mode==='time')return `${z.bestHold} seconds longest hold`;
+ if(e.mode==='time')return `${z.bestHold} seconds longest hold · ${z.lifetimeSeconds} s lifetime`;
  return `${round(z.bestDistance,2)} km · ${round(z.bestMinutes,1)} min${z.bestPace?` · ${round(z.bestPace,2)} min/km best pace`:''}`;
 }
 function maintenanceStatus(id){
@@ -1033,7 +1033,7 @@ function hybridPerformance(id){
  const e=ex(id),goal=HYBRID_STANDARDS[id];if(!goal)return null;
  const sides=goal.side?['left','right']:['both'];
  const byDay={};for(const l of completedLogs()){if(l.id!==id)continue;const side=l.side||'both';if(goal.side&&!sides.includes(side))continue;const b=byDay[l.date]||(byDay[l.date]={left:0,right:0,both:0});const vals=e.mode==='time'?holdDurations(l):(l.sets||[]).map(s=>s.reps);b[goal.side?side:'both']+=vals.filter(v=>v>=goal.target).length;}
- const best=Math.max(0,...Object.values(byDay).map(b=>Math.min(...sides.map(s=>Math.min(goal.sets,b[s])))));
+ const best=Object.values(byDay).reduce((best,b)=>Math.max(best,Math.min(...sides.map(s=>Math.min(goal.sets,b[s])))),0);
  return {goal,best,ratio:best/goal.sets,referenceOnly:goal.side&&!e.side};
 }
 function hybridGuide(id){
@@ -1112,7 +1112,7 @@ function renumberSets(){
 }
 function readSetRows(){
  return [...document.querySelectorAll('#setrows .setrow')].map(row=>({
-  weight:row.querySelector('.weight')?.value??'',reps:row.querySelector('.reps')?.value??''
+  weight:row.querySelector('.weight')?.value??'',reps:row.querySelector('.reps')?.value??'',...(row.querySelector('.fd-set-seconds')?.value?{durationSeconds:row.querySelector('.fd-set-seconds').value}:{}),...(row.dataset?.restAfterSeconds?{restAfterSeconds:row.dataset.restAfterSeconds}:{})
  }));
 }
 function addSet(){const e=ex(chosen),a=$('setrows');if(!a||a.children.length>=100)return;const i=a.children.length+1;const div=document.createElement('div');div.className='setrow';div.innerHTML=`<span class="muted">${i}</span>${e.mode==='sets'?`<input class="weight" aria-label="Set ${i} weight" type="number" min="0" step="0.5" placeholder="kg">`:'<span class="muted">Bodyweight</span>'}<input class="reps" aria-label="Set ${i} reps" type="number" min="0" step="1" placeholder="reps"><button class="small" onclick="this.closest('.setrow').remove();renumberSets()">×</button>`;a.appendChild(div);a.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -1152,10 +1152,10 @@ function submitLog(onSaved){if(migrationError){alert(migrationError);return;}
  if(e.side)entry.side=$('side').value; if(e.cat==='Flexibility & mobility')entry.mobilityType=$('mobilityType')?.value||'';
  if(e.mode==='sets'||e.mode==='bodysets'){
   if(document.querySelector?.('#setrows [data-started]'))return alert('Stop the set timer before saving.');
-  const values=[...document.querySelectorAll('#setrows .setrow')].map(row=>({weight:n(row.querySelector('.weight')?.value),reps:n(row.querySelector('.reps')?.value),durationSeconds:row.querySelector('.fd-set-seconds')?.value||''}));
+  const values=[...document.querySelectorAll('#setrows .setrow')].map(row=>({weight:n(row.querySelector('.weight')?.value),reps:n(row.querySelector('.reps')?.value),durationSeconds:row.querySelector('.fd-set-seconds')?.value||'',restAfterSeconds:row.dataset?.restAfterSeconds||''}));
   if(values.some(s=>s.durationSeconds!==''&&(!Number.isInteger(Number(s.durationSeconds))||Number(s.durationSeconds)<1||Number(s.durationSeconds)>86400)))return alert('Set time must be 1 to 86,400 whole seconds.');
   if(values.some(s=>s.weight<0||s.weight>1000||s.reps<0||s.reps>1000||!Number.isInteger(s.reps)))return alert('Check all set values.');
-  entry.sets=values.filter(s=>s.reps>0).map(s=>({reps:s.reps,...(e.mode==='sets'?{weight:s.weight}:{}),...(s.durationSeconds!==''?{durationSeconds:Number(s.durationSeconds)}:{})}));
+  entry.sets=values.filter(s=>s.reps>0).map(s=>({reps:s.reps,...(e.mode==='sets'?{weight:s.weight}:{}),...(s.durationSeconds!==''?{durationSeconds:Number(s.durationSeconds)}:{}),...(s.restAfterSeconds!==''?{restAfterSeconds:Number(s.restAfterSeconds)}:{})}));
   if(!entry.sets.length)return alert('Enter at least one completed set.');
   if(e.mode==='sets'&&entry.sets.some(x=>x.weight<=0))return alert('Enter a positive weight for every completed working set.');
  }else{

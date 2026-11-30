@@ -175,7 +175,7 @@ window.fdChangeLogSide=()=>{
   toast('Previous value cleared for '+side.value+'.');
  }
  if(target&&target.dataset.copySide!==side.value)markCopiedSide(target,null);
- if(ex(chosen)?.mode==='time'&&$('fd-hold-earlier'))$('fd-hold-earlier').value='';
+ if(!editId&&ex(chosen)?.mode==='time'&&$('fd-hold-earlier'))$('fd-hold-earlier').value='';
  window.fdRefreshLogComparison();
  window.fdUpdateLogCopyUndo();
 };
@@ -275,7 +275,7 @@ window.fdToggleHold=()=>{
   const earlier=$('fd-hold-earlier');
   if(earlier&&holdResult!==null&&Number(value.value)===holdResult){
    const next=[earlier.value.trim(),String(holdResult)].filter(Boolean).join(', ');
-   if(!parseHoldDurations(next+', '+elapsed)){toast('Hold limit reached. Save this activity first.');value.disabled=saveButton.disabled=false;if(side)side.disabled=false;if(copyButton)copyButton.disabled=false;button.textContent='Start next hold';return;}
+   if(!parseHoldDurations(next+', '+elapsed)){toast('Hold limit reached. Save this activity first.');value.disabled=saveButton.disabled=false;if(side)side.disabled=false;if(copyButton)copyButton.disabled=false;button.textContent='Start next hold';display.textContent=holdClock(holdResult??0);holdSide=null;window.fdUpdateLogCopyUndo();return;}
    earlier.value=next;
   }
   holdResult=elapsed;
@@ -330,14 +330,14 @@ function record(){
   +(l?'Save corrections':'Save activity')+'</button></div>';
  return '<div class="fd-step-screen fd-log-record">'+back('Record activity',4)+exerciseHeading(e)+'<section class="fd-entry-card"><h2>'
   +(timedHold?'Time your hold':'Activity details')+'</h2>'+metrics+extra+swim+saveButton+'</section>'+details
-  +'<details class="fd-log-details"><summary>Suggested warm-up</summary><p>'+esc(e.cat==='Weight training'?'Easy movement for 3–5 minutes; then lighter practice sets before working weight.':e.cat==='Flexibility & mobility'?'Easy movement and gentle dynamic range before holding. Do not force the stretch.':e.cat==='Calisthenics'?'Easy movement, gentle wrist and shoulder circles or leg swings, then a comfortable easier variation.':'Start at an easy pace and increase gradually.')+'</p></details><details class="fd-log-details"><summary>How to do this exercise</summary><p>'+esc(EXERCISE_GUIDES[e.id]||'')+'</p>'+(window.fdExerciseMediaPanel?.(e.id)||'')+'</details></div>';
+  +'<details class="fd-log-details"><summary>Suggested warm-up</summary><p>'+esc(e.cat==='Weight training'?'Easy movement for 3–5 minutes; then lighter practice sets before working weight.':e.cat==='Flexibility & mobility'?'Easy movement and gentle dynamic range before holding. Do not force the stretch.':e.cat==='Calisthenics'?'Easy movement, gentle wrist and shoulder circles or leg swings, then a comfortable easier variation.':'Start at an easy pace and increase gradually.')+'</p></details><details class="fd-log-details"><summary>How to do this exercise</summary><p>'+esc(EXERCISE_GUIDES[e.id]||'')+'</p>'+hybridGuide(e.id)+(window.fdExerciseMediaPanel?.(e.id)||'')+'</details></div>';
 }
 function done(){const last=S.v4?.lastResult||{},xp=last.xpGain||0;
  const saved=last.logId&&S.logs.find(x=>logId(x)===last.logId);
  const actions=saved?.mode==='time'
   ? '<button class="primary" onclick="fdRepeatHold()">Repeat</button><button onclick="fdNextAfterHold()">Next exercise</button><button onclick="navigate(\'home\')">Finish</button>'
   : '<button class="primary" onclick="navigate(\'log\')">Log another</button><button onclick="navigate(\'home\')">Done for now</button>';
- return '<div class="fd-step-screen fd-logged"><div class="fd-logged-symbol" aria-hidden="true">✓</div><h1>'+esc(last.exercise||'Exercise')+' logged</h1><p>'+esc(last.summary||'')+'</p>'+savedComparison(saved)+(xp?'<div class="fd-logged-xp">+'+Math.round(xp)+' XP</div>':'')+(last.milestones?.length?'<p>New milestone: '+esc(last.milestones.slice(0,2).join(' · '))+'</p>':'')+(last.challengeNames?.length?'<p>Challenge complete: '+esc(last.challengeNames.slice(0,2).join(' · '))+'</p>':'')+'<div class="fd-logged-actions">'+actions+(saved?'<button class="fd-undo-last" onclick="fdUndoLastLog()">Undo this log</button>':'')+'</div></div>';
+ return '<div class="fd-step-screen fd-logged"><div class="fd-logged-symbol" aria-hidden="true">✓</div><h1>'+esc(last.exercise||'Exercise')+' logged</h1><p>'+esc(last.summary||'')+'</p>'+savedComparison(saved)+(xp?'<div class="fd-logged-xp">+'+Math.round(xp)+' XP</div>':'')+(last.milestones?.length?'<button class="fd-reward-link" onclick="navigate(\'achievements\')">🏆 '+last.milestones.length+' new milestone'+(last.milestones.length===1?'':'s')+' · '+esc(last.milestones.slice(0,2).join(' · '))+' ›</button>':'')+(last.challengeNames?.length?'<button class="fd-reward-link" onclick="navigate(\'achievements\')">★ '+last.challengeNames.length+' challenge'+(last.challengeNames.length===1?'':'s')+' complete · '+esc(last.challengeNames.slice(0,2).join(' · '))+' ›</button>':'')+'<div class="fd-logged-actions">'+actions+(saved?'<button class="fd-undo-last" onclick="fdUndoLastLog()">Undo this log</button>':'')+'</div></div>';
 }
 window.fdRepeatHold=()=>{
  const saved=S.logs.find(x=>logId(x)===S.v4?.lastResult?.logId);

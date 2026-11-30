@@ -7,7 +7,7 @@ const oldRows=formSetRows;
 const escSet=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 function row(e,s,i){
  const reps=s?.reps??'',weight=s?.weight??'',done=Number(reps)>0,loaded=e.mode==='sets';
- return '<div class="setrow fd-set-row '+(done?'fd-set-done':'')+'">'+
+ return '<div class="setrow fd-set-row '+(done?'fd-set-done':'')+'"'+(s?.restAfterSeconds!=null?' data-rest-after-seconds="'+escSet(s.restAfterSeconds)+'"':'')+'>'+
   '<span class="fd-set-index">'+(i+1)+'</span>'+
   '<button type="button" class="fd-set-mark '+(done?'done':'')+'" aria-label="Set '+(i+1)+': '+(done?'clear recorded reps':'enter reps')+'" onclick="fdSetToggle(this)">'+(done?'✓':'○')+'</button>'+
   (loaded?'<label class="fd-set-input"><small>kg</small><input class="weight" type="number" inputmode="decimal" min="0" max="1000" step="0.5" aria-label="Set '+(i+1)+' weight in kg" value="'+escSet(weight)+'" oninput="fdSetEdited(this)"></label>':'<span class="fd-set-body">Bodyweight</span>')+

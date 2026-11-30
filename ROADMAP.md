@@ -195,3 +195,9 @@ Reference pathways: https://www.hybridcalisthenics.com/pushups ; https://www.hyb
 
 
 - Android catalogue was already 204 exercises. Appended new IDs after e204, preserved the full existing catalogue and native functionality. Do not reuse PWA-branch IDs e149–e221. Existing arm-circle rep logs retain their recording mode; timed forward/backward variants use separate IDs. All new pathways need technique and mastery standard verification before release.
+
+
+## Android playtest candidate after 0.8.29
+- All 93 Hybrid Calisthenics reference steps mapped to their published numerical standards and 11 family links. Six distinct variations appended rather than reinterpret older IDs. Targets use same-day qualifying sets/holds; no technique clearance or additional player XP. Older unlabelled sides cannot prove bilateral standards.
+- Hold records retain individual durations; legacy value is longest, total is separate. Linked gap is an optional measurement on the same record. Optional set timing and rest metadata added. Strong progression bonus requires recorded rest within 15 seconds of the session's planned rest; longer rest remains allowed and existing progression history is not retroactively accelerated.
+- Existing player and attribute XP calculations retained; progress and mastery now visible. Achievement links and backup navigation simplified. Local image/GIF panel enabled, but the selected external library is not bundled: no unlicensed media copied. Cloud retry on focus and reconnect; existing native PKCE storage unchanged, older missing-session cause not established.
