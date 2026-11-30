@@ -10,7 +10,7 @@ function readObject(label,close){
 }
 const catalog=readObject('const DATA=','];'), guides=readObject('const EXERCISE_GUIDES=','};');
 const ids=new Set(catalog.map(e=>e.id));
-assert.equal(catalog.length,277,'Existing 204 movements plus 73 playtesting additions');
+assert.equal(catalog.length,283,'Existing 277 movements plus 6 distinct source-matched variants');
 assert.equal(ids.size,catalog.length,'Unique movement IDs');
 const byId=new Map(catalog.map(e=>[e.id,e]));
 for(let n=1;n<=204;n++)assert(byId.has('e'+String(n).padStart(3,'0')),'Original ID missing: '+n);
@@ -37,7 +37,7 @@ assert(html.includes("['Weight training','Flexibility & mobility'].includes(cate
 console.log('PASS: 62 requested names covered (55 new + 7 existing), both exclusions absent, guides and variants valid.');
 
 // The original mobility audit still applies to the original 204 entries.
-for(let n=205;n<=277;n++)assert(byId.has('e'+n),'New playtest ID missing: '+n);
+for(let n=205;n<=283;n++)assert(byId.has('e'+n),'New playtest ID missing: '+n);
 const routes=readObject('const VISUAL_PATHS=','];');
 for(const route of routes)for(const id of route.stages.flat())assert(byId.has(id),'Missing pathway exercise '+id);
 for(const name of ['Wall sit','Forward arm circles','Backward arm circles','High knees'])assert(catalog.some(e=>e.name===name&&e.mode==='time'),'Missing timed exercise '+name);
