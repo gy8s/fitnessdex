@@ -66,7 +66,7 @@ function metricsFor(track,id){
   if(!all.length&&!skipped)continue;
   const hit=all.length>0&&!skipped&&!session.partial&&all.every(r=>toN(readSet(r)?.reps)>=r.target);
   results.push({hit,best:Math.max(0,...all.map(r=>toN(readSet(r)?.reps))),date:session.completedAt});
-  if(hit){streak++;misses=0;if(streak>=2){level++;streak=0;}}
+  if(hit){const strong=all.every(r=>toN(readSet(r)?.reps)>=r.target+2);streak+=strong?2:1;misses=0;if(streak>=2){level++;streak=0;}}
   else{streak=0;misses++;if(misses>=3){level=Math.max(0,level-1);misses=0;}}
  }
  return {level,results};
@@ -224,14 +224,17 @@ function review(){
  const completed=draft.actual.filter(x=>!x.skipped);
  const sum=completed.reduce((a,x)=>a+x.reps,0);
  const hit=completed.filter(x=>x.reps>=x.target).length;
+ const above=completed.filter(x=>x.reps>x.target).length;
  return '<section class="fd-p-page fd-p-review">'+
   '<div class="fd-p-heading"><small>SESSION REVIEW</small><h1>Ready to save?</h1><p>Check the movements and repetitions you actually performed.</p></div>'+
   '<div class="fd-v3-recap"><div><b>'+sum+'</b><span>repetitions</span></div><div><b>'+completed.length+'</b><span>sets logged</span></div><div><b>'+hit+'</b><span>targets met</span></div></div>'+
+  (above?'<p class="fd-p-help">'+above+' sets exceeded the target.</p>':'')+
   '<div class="fd-v3-review-list">'+draft.actual.map((x,i)=>'<div class="fd-v3-review-row '+(x.skipped?'is-skipped':x.reps>=x.target?'is-met':'is-adjusted')+'">'+
      '<span class="fd-v3-review-marker">'+(x.skipped?'–':x.reps>=x.target?'✓':'•')+'</span><div><small>SET '+(i+1)+'</small><strong>'+(x.skipped?'Skipped':escP(ex(x.id)?.name||x.id))+'</strong></div>'+
      '<b>'+(x.skipped?'—':x.reps+'<small> / '+x.target+' reps</small>')+'</b></div>').join('')+'</div>'+
   (hit<completed.length?'<p class="fd-p-help">Some targets were missed. Your completed sets still count as training, and you can adjust your next session.</p>':'')+
   '<button class="fd-p-primary" '+(completed.length?'':'disabled')+' onclick="fdProgSave()">Save '+completed.length+' set'+(completed.length===1?'':'s')+'</button>'+
+  (draft.actual.length===draft.planned.length&&draft.planned.length<8?'<button class="fd-p-change" onclick="fdProgExtraSet()">Add another set</button>':'')+
   '<button class="fd-p-muted" onclick="fdProgPause()">Keep as unfinished draft</button></section>';
 }
 function outcome(){
@@ -330,11 +333,12 @@ function advance(){
  if(i>=draft.planned.length){view.kind='review';}
  else{
   draft.selectedId=draft.planned[i].id;draft.selectedTarget=draft.planned[i].target;
-  draft.restUntil=Date.now()+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
+  draft.restStartedAt=Date.now();draft.restUntil=draft.restStartedAt+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
  }
  draftSave();render();scrollTop();
 }
-window.fdProgContinue=()=>{if(!draft)return;stopTick();draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
+window.fdProgExtraSet=()=>{if(!draft||draft.actual.length!==draft.planned.length||draft.planned.length>=8)return;const last=draft.planned[draft.planned.length-1];draft.planned.push({...last});advance();};
+window.fdProgContinue=()=>{if(!draft)return;stopTick();const prev=draft.actual[draft.actual.length-1];if(prev&&!prev.skipped&&Number.isFinite(draft.restStartedAt))prev.restAfterSeconds=Math.max(0,Math.min(86400,Math.round((Date.now()-draft.restStartedAt)/1000)));draft.restStartedAt=null;draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
 window.fdProgAddRest=()=>{if(!draft)return;draft.restUntil=Math.max(Date.now(),draft.restUntil||0)+30000;draftSave();render();};
 window.fdProgFinishEarly=()=>{if(!draft)return;stopTick();view.kind='review';render();};
 window.fdProgPause=()=>{if(!draft)return;stopTick();draftSave();view={kind:'hub',id:draft.trackId,exercise:byTrack(draft.trackId)?.baseId};tab='progression';render();scrollTop();};
@@ -376,7 +380,7 @@ window.fdProgSave=()=>{
   const d=stamp(new Date(a.performedAt)),key=a.id+'|'+d;
   if(!grouped.has(key))grouped.set(key,{id:a.id,date:d,sets:[],refs:[]});
   const group=grouped.get(key);group.refs.push({id:a.id,target:a.target,plannedId:a.plannedId,setIndex:group.sets.length});
-  group.sets.push(ex(a.id).mode==='sets'?{reps:a.reps,weight:a.weight}:{reps:a.reps});
+  group.sets.push({reps:a.reps,...(ex(a.id).mode==='sets'?{weight:a.weight}:{}),...(Number.isInteger(a.restAfterSeconds)?{restAfterSeconds:a.restAfterSeconds}:{})});
  }
  const entries=[];
  for(const group of grouped.values()){

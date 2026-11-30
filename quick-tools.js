@@ -28,13 +28,14 @@ function collectDraft(){
  if(tab!=='log'||!editId&&window.fdLogStage?.()!=='record')return;
  const date=document.getElementById('date'),notes=document.getElementById('notes');
  if(!date||!notes)return;
- const fields={};for(const id of ['date','clock','notes','session','value','extra','side','stroke','lengths','mobilityType']){
+ const fields={};for(const id of ['date','clock','notes','session','value','extra','side','stroke','lengths','mobilityType','fd-hold-earlier','fd-linked-range']){
   const el=document.getElementById(id);if(el)fields[id]=String(el.value||'').slice(0,500);
  }
  const rows=readSetRows().slice(0,100).map(row=>({
   reps:row.reps.slice(0,9),
   weight:row.weight.slice(0,9)
  }));
+ const timeFields=[...document.querySelectorAll('#setrows .fd-set-seconds')];rows.forEach((r,i)=>{if(timeFields[i]?.value)r.durationSeconds=timeFields[i].value;});
  const draft={id:chosen,editId:editId||null,at:new Date().toISOString(),token:uid(),fields,sets:rows,copiedSide:window.fdCopiedLogSide?.()||null};
  try{const value=JSON.stringify(draft);if(value.length<=40000)localStorage.setItem(KEY,value);}catch(e){}
 }
@@ -65,8 +66,9 @@ window.fdResumeQuickDraft=()=>{
  }
  if(d.sets.length&&['sets','bodysets'].includes(ex(d.id).mode)){
   const area=document.getElementById('setrows');
-  if(area)area.innerHTML=formSetRows(ex(d.id),{sets:d.sets.map(x=>({weight:x.weight,reps:x.reps}))});
+  if(area)area.innerHTML=formSetRows(ex(d.id),{sets:d.sets.map(x=>({weight:x.weight,reps:x.reps,durationSeconds:x.durationSeconds}))});
  }
+ window.fdHoldSummary?.();
  if(d.fields.side)window.fdRefreshLogComparison?.();
  window.fdRestoreCopiedLogSide?.(d.copiedSide);
  toast('Unfinished activity restored. Review the numbers before saving.');
@@ -79,7 +81,7 @@ window.fdDiscardQuickDraft=()=>{
 window.fdRepeatLast=()=>{
  const last=recent();if(!last)return toast('No recent exercise to repeat.');
  if(!choose(last.id))return;
- if(['sets','bodysets'].includes(ex(last.id).mode)){window.fdQuickLog?.();const area=document.getElementById('setrows');if(area&&last.sets?.length)area.innerHTML=formSetRows(ex(last.id),last);}
+ if(['sets','bodysets'].includes(ex(last.id).mode)){window.fdQuickLog?.();const area=document.getElementById('setrows');if(area&&last.sets?.length)area.innerHTML=formSetRows(ex(last.id),{sets:last.sets.map(({weight,reps})=>({weight,reps}))});}
  else{const value=document.getElementById('value');if(value)value.value=last.value??'';
   const extra=document.getElementById('extra');if(extra)extra.value=last.mode==='distance'?(last.minutes??''):(last.distance??'');
   for(const id of ['stroke','lengths']){const el=document.getElementById(id);if(el&&last[id]!=null)el.value=last[id];}

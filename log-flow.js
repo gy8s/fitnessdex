@@ -170,10 +170,12 @@ window.fdChangeLogSide=()=>{
    const clock=$('fd-hold-clock'),toggle=$('fd-hold-toggle');
    if(clock&&toggle){clock.textContent='00:00';toggle.textContent='Start timer';}
   }
+  if($('fd-hold-earlier'))$('fd-hold-earlier').value='';
   markCopiedSide(target,null);
   toast('Previous value cleared for '+side.value+'.');
  }
  if(target&&target.dataset.copySide!==side.value)markCopiedSide(target,null);
+ if(ex(chosen)?.mode==='time'&&$('fd-hold-earlier'))$('fd-hold-earlier').value='';
  window.fdRefreshLogComparison();
  window.fdUpdateLogCopyUndo();
 };
@@ -233,7 +235,7 @@ function holdTimer(){
  const running=holdStarted!==null;
  return `<div class="fd-hold-timer">
    <div id="fd-hold-clock" role="timer" aria-label="Elapsed time">${holdClock(running?holdSeconds():holdResult??0)}</div>
-   <button id="fd-hold-toggle" class="primary" type="button" onclick="fdToggleHold()">${running?'Stop timer':holdResult===null?'Start timer':'Restart timer'}</button>
+   <button id="fd-hold-toggle" class="primary" type="button" onclick="fdToggleHold()">${running?'Stop timer':holdResult===null?'Start timer':'Start next hold'}</button>
  </div>`;
 }
 function keepHoldScreenOn(enabled){
@@ -270,6 +272,12 @@ window.fdToggleHold=()=>{
  const elapsed=holdSeconds();
  stopHoldTimer();
  if(elapsed>0){
+  const earlier=$('fd-hold-earlier');
+  if(earlier&&holdResult!==null&&Number(value.value)===holdResult){
+   const next=[earlier.value.trim(),String(holdResult)].filter(Boolean).join(', ');
+   if(!parseHoldDurations(next+', '+elapsed)){toast('Hold limit reached. Save this activity first.');value.disabled=saveButton.disabled=false;if(side)side.disabled=false;if(copyButton)copyButton.disabled=false;button.textContent='Start next hold';return;}
+   earlier.value=next;
+  }
   holdResult=elapsed;
   value.value=String(elapsed);
   markCopiedSide(value,holdSide);
@@ -278,11 +286,11 @@ window.fdToggleHold=()=>{
  if(side){side.value=holdSide;side.disabled=false;}
  holdSide=null;
  display.textContent=holdClock(holdResult??0);
- button.textContent=holdResult===null?'Start timer':'Restart timer';
+ button.textContent=holdResult===null?'Start timer':'Start next hold';
  value.disabled=saveButton.disabled=false;
  if(copyButton)copyButton.disabled=false;
  window.fdUpdateLogCopyUndo();
- if(elapsed>0)value.dispatchEvent(new Event('input',{bubbles:true}));
+ if(elapsed>0){value.dispatchEvent(new Event('input',{bubbles:true}));window.fdHoldSummary?.();}
 };
 function record(){
  const e=ex(chosen)||DATA[0], l=editId?S.logs.find(x=>logId(x)===editId):null,m=e.mode;
@@ -307,7 +315,9 @@ function record(){
  const measurement='<div class="field"><label for="value">'+valueTitle+'</label><input id="value" type="number" '
   +(m==='range'?'':'min="0"')+' step="any" oninput="fdUpdateLogCopyUndo()" value="'+esc(l?.value??(timedHold?holdResult||'':''))
   +'" placeholder="'+esc(e.unit)+'"'+(running?' disabled':'')+'></div>';
- const metrics=setMode?sets:side+(timedHold?holdTimer():cardio||'')+comparison+measurement+(timedHold?undo:'');
+ const earlier=m==='time'?'<div class="field"><label for="fd-hold-earlier">Other completed holds (seconds, separated by commas)</label><input id="fd-hold-earlier" type="text" inputmode="text" value="'+esc(l?.holds?.length?l.holds.filter((x,i)=>i!==l.holds.indexOf(l.value)).join(', '):'')+'" placeholder="e.g. 20, 30"><small id="fd-hold-summary" class="hint"></small></div>':'';
+ const gap=LINKED_RANGE[e.id]?'<div class="field"><label for="fd-linked-range">Floor gap (cm, optional)</label><input id="fd-linked-range" type="number" min="-100" max="200" step="any" value="'+esc(l?.rangeCm??'')+'"></div>':'';
+ const metrics=(setMode?sets:side+(timedHold?holdTimer():cardio||'')+comparison+measurement+earlier+(timedHold?undo:''))+gap;
  const extra=m==='distance'||m==='duration'?'<div class="field"><label for="extra">'+(m==='distance'?'Minutes':'Distance (km)')+' (optional)</label><input id="extra" type="number" min="0" step="any" value="'+esc(m==='distance'?l?.minutes??(cardioSession?.finished?Math.round(cardioSession.elapsedMs/60)/1000:''):l?.distance??'')+'"'+(activeCardio?' readonly':'')+'></div>':'';
  const isSwim=m==='duration'&&(e.id==='e051'||['e121','e122','e123','e124'].includes(e.id));
  const swim=isSwim?'<div class="two"><div class="field"><label for="stroke">Stroke</label><select id="stroke">'+['','Front crawl','Breaststroke','Backstroke','Butterfly','Mixed'].map(x=>'<option '+(x===(l?.stroke||'')?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div class="field"><label for="lengths">Lengths</label><input id="lengths" type="number" min="0" step="1" value="'+esc(l?.lengths??'')+'"></div></div>':'';
@@ -320,7 +330,7 @@ function record(){
   +(l?'Save corrections':'Save activity')+'</button></div>';
  return '<div class="fd-step-screen fd-log-record">'+back('Record activity',4)+exerciseHeading(e)+'<section class="fd-entry-card"><h2>'
   +(timedHold?'Time your hold':'Activity details')+'</h2>'+metrics+extra+swim+saveButton+'</section>'+details
-  +'<details class="fd-log-details"><summary>How to do this exercise</summary><p>'+esc(EXERCISE_GUIDES[e.id]||'')+'</p></details></div>';
+  +'<details class="fd-log-details"><summary>Suggested warm-up</summary><p>'+esc(e.cat==='Weight training'?'Easy movement for 3–5 minutes; then lighter practice sets before working weight.':e.cat==='Flexibility & mobility'?'Easy movement and gentle dynamic range before holding. Do not force the stretch.':e.cat==='Calisthenics'?'Easy movement, gentle wrist and shoulder circles or leg swings, then a comfortable easier variation.':'Start at an easy pace and increase gradually.')+'</p></details><details class="fd-log-details"><summary>How to do this exercise</summary><p>'+esc(EXERCISE_GUIDES[e.id]||'')+'</p>'+(window.fdExerciseMediaPanel?.(e.id)||'')+'</details></div>';
 }
 function done(){const last=S.v4?.lastResult||{},xp=last.xpGain||0;
  const saved=last.logId&&S.logs.find(x=>logId(x)===last.logId);
@@ -457,3 +467,6 @@ render=function(){
  baseRender();
 };
 })();
+
+window.fdHoldSummary=()=>{const node=document.getElementById('fd-hold-summary'),v=document.getElementById('value'),e=document.getElementById('fd-hold-earlier');if(!node||!v||!e)return;const times=parseHoldDurations([e.value.trim(),v.value].filter(Boolean).join(', '));node.textContent=times?times.length+' holds · '+round(times.reduce((a,b)=>a+b,0),1)+' s total · '+Math.max(...times)+' s longest':'';};
+document.addEventListener('input',event=>{if(['value','fd-hold-earlier'].includes(event.target?.id))window.fdHoldSummary();});

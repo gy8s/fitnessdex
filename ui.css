@@ -776,3 +776,6 @@ main{padding-top:21px}
  .fd-reminder-times label{grid-template-columns:minmax(0,1fr) minmax(110px,1.25fr);align-items:center}
  .fd-reminder-times input{min-height:44px;font-size:14px;padding-inline:8px}
 }
+
+/* Optional timing and compact rep control */
+.fd-set-row{flex-wrap:wrap}.fd-set-reps{display:flex;align-items:center;gap:3px;flex:1;min-width:0}.fd-set-reps .fd-set-input{min-width:36px;flex:1}.fd-rep-step{min-width:24px;padding:4px;min-height:36px}.fd-set-timing{width:100%;font-size:12px;color:#b3cce0}.fd-set-timing .row{gap:8px;flex-wrap:wrap}.fd-set-timing input{width:100px}.fd-set-timing summary{cursor:pointer}.fd-set-body{min-width:45px!important}.fd-set-reps input{min-width:36px}

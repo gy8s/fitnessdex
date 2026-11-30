@@ -295,6 +295,14 @@ function logWhen(l){
   return NaN;
 }
 function logId(l){return l.at||l.logId;}
+const LINKED_RANGE={e036:'e117',e038:'e118',e094:'e118',e095:'e118'};
+function holdDurations(l){return Array.isArray(l.holds)&&l.holds.length?l.holds:[n(l.value)];}
+function parseHoldDurations(raw){
+ const parts=String(raw).split(',').map(x=>x.trim());
+ if(parts.length>100||parts.some(x=>!/^\d+(?:\.\d+)?$/.test(x)))return null;
+ const v=parts.map(Number);
+ return v.every(x=>Number.isFinite(x)&&x>=1&&x<=86400)&&v.reduce((a,b)=>a+b,0)<=86400?v:null;
+}
 function logMetrics(l){
   const sets=Array.isArray(l.sets)?l.sets:(l.mode==='reps'?[{reps:n(l.value)}]:[]);
   return {sets:l.mode==='reps'?0:sets.filter(s=>n(s.reps)>0).length,
@@ -305,7 +313,9 @@ function logMetrics(l){
     e1rm:Math.max(0,...sets.filter(s=>n(s.weight)>0&&n(s.reps)>=1&&n(s.reps)<=10).map(s=>n(s.weight)*(1+n(s.reps)/30))),
     minutes:n(l.minutes)+(l.mode==='duration'?n(l.value):0),
     distance:n(l.distance)+(l.mode==='distance'?n(l.value):0),
-    seconds:l.mode==='time'?n(l.value):0,
+    seconds:l.mode==='time'?holdDurations(l).reduce((a,b)=>a+b,0):0,
+    longestHold:l.mode==='time'?Math.max(0,...holdDurations(l)):0,
+    setSeconds:sets.reduce((a,s)=>a+n(s.durationSeconds),0),
     range:l.mode==='range'?n(l.value):null};
 }
 function completedLogs(){
@@ -317,7 +327,7 @@ function isSeen(id){return logsFor(id).length>0;}
 function stats(id){
  if(CACHE.stats[id])return CACHE.stats[id];
  const rows=logsFor(id),m=rows.map(logMetrics),sessionMap={};
- const base={sessions:countSessions(rows),records:rows.length,sets:m.reduce((a,x)=>a+x.sets,0),lifetimeReps:m.reduce((a,x)=>a+x.reps,0),lifetimeKgReps:m.reduce((a,x)=>a+x.kgReps,0),lifetimeDistance:m.reduce((a,x)=>a+x.distance,0),lifetimeMinutes:m.reduce((a,x)=>a+x.minutes,0),lifetimeSeconds:m.reduce((a,x)=>a+x.seconds,0),bestSet:Math.max(0,...m.map(x=>x.bestReps)),bestSessionReps:0,bestVolume:0,topLoad:Math.max(0,...m.map(x=>x.topLoad)),e1rm:Math.max(0,...m.map(x=>x.e1rm)),bestDistance:Math.max(0,...m.map(x=>x.distance)),bestMinutes:Math.max(0,...m.map(x=>x.minutes)),bestHold:Math.max(0,...m.map(x=>x.seconds)),bestPace:null,rangeBySide:{},rangeBaseline:{},repsAtLoad:{}};
+ const base={sessions:countSessions(rows),records:rows.length,sets:m.reduce((a,x)=>a+x.sets,0),lifetimeReps:m.reduce((a,x)=>a+x.reps,0),lifetimeKgReps:m.reduce((a,x)=>a+x.kgReps,0),lifetimeDistance:m.reduce((a,x)=>a+x.distance,0),lifetimeMinutes:m.reduce((a,x)=>a+x.minutes,0),lifetimeSeconds:m.reduce((a,x)=>a+x.seconds,0),bestSet:Math.max(0,...m.map(x=>x.bestReps)),bestSessionReps:0,bestVolume:0,topLoad:Math.max(0,...m.map(x=>x.topLoad)),e1rm:Math.max(0,...m.map(x=>x.e1rm)),bestDistance:Math.max(0,...m.map(x=>x.distance)),bestMinutes:Math.max(0,...m.map(x=>x.minutes)),bestHold:Math.max(0,...m.map(x=>x.longestHold)),bestPace:null,rangeBySide:{},rangeBaseline:{},repsAtLoad:{}};
  for(let i=0;i<rows.length;i++){
   const row=rows[i],t=m[i],key=row.sessionId||'legacy-'+(logId(row)||i);
   const session=sessionMap[key]||(sessionMap[key]={reps:0,volume:0});
@@ -327,6 +337,12 @@ function stats(id){
     const side=row.side||'both',v=n(row.value);base.rangeBySide[side]=Math.min(base.rangeBySide[side]??Infinity,v);
     const prior=base.rangeBaseline[side];if(!prior||logWhen(row)<prior.when)base.rangeBaseline[side]={when:logWhen(row),value:v};
   }
+ }
+ if(ex(id)?.mode==='range')for(const row of completedLogs()){
+  if(LINKED_RANGE[row.id]!==id||!Number.isFinite(row.rangeCm))continue;
+  const side=row.id==='e094'?'left':row.id==='e095'?'right':row.side||'both',v=row.rangeCm;
+  base.rangeBySide[side]=Math.min(base.rangeBySide[side]??Infinity,v);
+  const prior=base.rangeBaseline[side];if(!prior||logWhen(row)<prior.when)base.rangeBaseline[side]={when:logWhen(row),value:v};
  }
  base.bestSessionReps=Math.max(0,...Object.values(sessionMap).map(x=>x.reps));
  base.bestVolume=Math.max(0,...Object.values(sessionMap).map(x=>x.volume));
@@ -437,7 +453,7 @@ function progressValue(ch,until=Date.now()+1){
  switch(ch.kind){
   case 'first_try':{
    const eligible=rows.filter(l=>!completedLogs().some(z=>matchesExercise(z,ch.ex||l.id) && logWhen(z)<ms(ch.issuedAt)));
-   if(ch.minimum&&ch.measure)return eligible.some(l=>{const t=logMetrics(l);return ((ch.measure==='longest_hold'?t.seconds:t[ch.measure])||0)>=ch.minimum})?1:0;
+   if(ch.minimum&&ch.measure)return eligible.some(l=>{const t=logMetrics(l);return ((ch.measure==='longest_hold'?t.longestHold:t[ch.measure])||0)>=ch.minimum})?1:0;
    return eligible.length?1:0; // old challenge compatibility
   }
   case 'discovery':return unique(rows.map(l=>l.id).filter(id=>!completedLogs().some(z=>z.id===id&&logWhen(z)<ms(ch.issuedAt)))).length;
@@ -447,7 +463,7 @@ function progressValue(ch,until=Date.now()+1){
   case 'weighted_reps_at_load':return rows.flatMap(l=>l.sets||[]).filter(s=>n(s.weight)>=ch.load).reduce((a,s)=>a+n(s.reps),0);
   case 'reps':return metrics().reduce((a,x)=>a+x.reps,0);
   case 'consecutive':return Math.max(0,...metrics().map(x=>x.bestReps));
-  case 'longest_hold':return Math.max(0,...metrics().map(x=>x.seconds));
+  case 'longest_hold':return Math.max(0,...metrics().map(x=>x.longestHold));
   case 'total_hold_seconds':case 'seconds':return metrics().reduce((a,x)=>a+x.seconds,0);
   case 'distance':return metrics().reduce((a,x)=>a+x.distance,0);
   case 'minutes':return metrics().reduce((a,x)=>a+x.minutes,0);
@@ -836,7 +852,7 @@ function maintenanceStatus(id){
  const rows=logsFor(id);if(!rows.length)return null;
  const last=rows.slice().sort((a,b)=>logWhen(b)-logWhen(a))[0];
  if(Date.now()-logWhen(last)>90*86400000)return 'Dormant';
- const z=stats(id),p=logMetrics(last),e=ex(id);const top=e.mode==='sets'?[p.e1rm,z.e1rm]:e.mode==='bodysets'?[p.bestReps,z.bestSet]:e.mode==='time'?[p.seconds,z.bestHold]:[p.distance||p.minutes,z.bestDistance||z.bestMinutes];
+ const z=stats(id),p=logMetrics(last),e=ex(id);const top=e.mode==='sets'?[p.e1rm,z.e1rm]:e.mode==='bodysets'?[p.bestReps,z.bestSet]:e.mode==='time'?[p.longestHold,z.bestHold]:[p.distance||p.minutes,z.bestDistance||z.bestMinutes];
  return top[1]>0&&top[0]/top[1]>=.9?'Current':'Rebuild';
 }
 function tinyCollection(){const families={};for(const e of DATA){const key=e.cat+' | '+e.family;(families[key]??=[]).push(e);}return Object.entries(families).filter(([,a])=>a.length>=2).map(([name,rows])=>({name,total:rows.length,done:rows.filter(e=>isSeen(e.id)).length})).sort((a,b)=>(a.total-a.done)-(b.total-b.done));}
@@ -1100,7 +1116,7 @@ function prefillSets(){
  const previous=previousSetLog(e,$('side')?.value||'both');
  if(!previous){toast('No previous sets for this exercise.');return;}
  const before=readSetRows(),previousSide=window.fdCopiedLogSide?.();
- area.innerHTML=formSetRows(e,previous);
+ area.innerHTML=formSetRows(e,{sets:previous.sets.map(({weight,reps})=>({weight,reps}))});
  window.fdMarkLogCopy?.(area,before,previousSide);
  area.dispatchEvent(new Event('input',{bubbles:true}));
 }
@@ -1122,16 +1138,20 @@ function submitLog(onSaved){if(migrationError){alert(migrationError);return;}
  Object.assign(entry,{id:e.id,mode:e.mode,date,performedAt,notes:notes.trim().slice(0,500)});
  if(e.side)entry.side=$('side').value; if(e.cat==='Flexibility & mobility')entry.mobilityType=$('mobilityType')?.value||'';
  if(e.mode==='sets'||e.mode==='bodysets'){
-  const values=[...document.querySelectorAll('#setrows .setrow')].map(row=>({weight:n(row.querySelector('.weight')?.value),reps:n(row.querySelector('.reps')?.value)}));
+  if(document.querySelector('#setrows [data-started]'))return alert('Stop the set timer before saving.');
+  const values=[...document.querySelectorAll('#setrows .setrow')].map(row=>({weight:n(row.querySelector('.weight')?.value),reps:n(row.querySelector('.reps')?.value),durationSeconds:row.querySelector('.fd-set-seconds')?.value||''}));
+  if(values.some(s=>s.durationSeconds!==''&&(!Number.isInteger(Number(s.durationSeconds))||Number(s.durationSeconds)<1||Number(s.durationSeconds)>86400)))return alert('Set time must be 1 to 86,400 whole seconds.');
   if(values.some(s=>s.weight<0||s.weight>1000||s.reps<0||s.reps>1000||!Number.isInteger(s.reps)))return alert('Check all set values.');
-  entry.sets=values.filter(s=>s.reps>0).map(s=>e.mode==='sets'?s:{reps:s.reps});
+  entry.sets=values.filter(s=>s.reps>0).map(s=>({reps:s.reps,...(e.mode==='sets'?{weight:s.weight}:{}),...(s.durationSeconds!==''?{durationSeconds:Number(s.durationSeconds)}:{})}));
   if(!entry.sets.length)return alert('Enter at least one completed set.');
   if(e.mode==='sets'&&entry.sets.some(x=>x.weight<=0))return alert('Enter a positive weight for every completed working set.');
  }else{
   const value=$('value').value;
   if(value===''||!Number.isFinite(Number(value))||(e.mode!=='range'&&Number(value)<=0)||Math.abs(Number(value))>1e6)return alert('Enter a valid result.');
   entry.value=Number(value);
+  if(e.mode==='time'){const earlier=$('fd-hold-earlier')?.value?.trim();const holds=earlier?parseHoldDurations(earlier+', '+value):null;if(earlier&&!holds)return alert('Check all hold times.');if(holds){entry.holds=holds;entry.value=Math.max(...holds);}else delete entry.holds;}
  }
+ if(LINKED_RANGE[e.id]){const gap=$('fd-linked-range')?.value;if(gap!==undefined&&gap!=='')entry.rangeCm=Number(gap);else delete entry.rangeCm;}
  if(e.mode==='distance'||e.mode==='duration'){
    const extra=$('extra').value;if(extra!==''&&(!Number.isFinite(Number(extra))||Number(extra)<0||Number(extra)>1e6))return alert('Invalid optional distance or duration.');
    if(e.mode==='distance')entry.minutes=extra===''?null:Number(extra);else entry.distance=extra===''?null:Number(extra);
@@ -1164,11 +1184,11 @@ function submitLog(onSaved){if(migrationError){alert(migrationError);return;}
  if(!claimed.length&&!newMilestones.length)toast(`✓ ${e.name} logged · records and progress updated`);
 }
 function logDescription(l){const e=ex(l.id);if(!e)return 'Unknown exercise';const x=logMetrics(l);
- if(e.mode==='sets')return (l.sets||[]).map(s=>`${n(s.weight)} kg×${n(s.reps)}`).join(' · ');
+ if(e.mode==='sets')return (l.sets||[]).map(s=>`${n(s.weight)} kg×${n(s.reps)}${s.durationSeconds?' ('+s.durationSeconds+' s)':''}`).join(' · ');
  if(l.mode==='reps')return `${n(l.value)} total reps (legacy, consecutive set unknown)`;
- if(e.mode==='bodysets')return (l.sets||[]).map(s=>`${n(s.reps)} reps`).join(' · ');
+ if(e.mode==='bodysets')return (l.sets||[]).map(s=>`${n(s.reps)} reps${s.durationSeconds?' ('+s.durationSeconds+' s)':''}`).join(' · ');
  if(e.mode==='range')return `${l.value} cm${l.side?' · '+l.side:''}`;
- if(e.mode==='time')return `${l.value} s`;
+ if(e.mode==='time')return (l.holds?.length>1?`${round(x.seconds,1)} s total · ${x.longestHold} s longest · ${l.holds.length} holds`:`${l.value} s`)+(l.rangeCm!=null?` · ${l.rangeCm} cm gap`:'');
  const recorded=l.cardioSteps;
  const pace=isFootCardio(l.id)&&x.distance>0&&x.minutes>0?Math.round(60*x.minutes/x.distance):null;
  return `${round(x.distance,2)} km${x.minutes?` · ${round(x.minutes,1)} min`:''}${recorded?` · ${recorded.total.toLocaleString()} steps`:''}${pace!==null?` · ${Math.floor(pace/60)}:${String(pace%60).padStart(2,'0')}/km`:''}`;
@@ -1231,6 +1251,8 @@ function entryProblem(l){
  if(l.mode!==exercise.mode && !(l.mode==='reps'&&exercise.mode==='bodysets'))return 'This exercise uses a different type of result.';
  if(l.performedAt && (!Number.isFinite(ms(l.performedAt))||Math.abs(ms(l.performedAt)-ms(l.date+'T12:00:00'))>48*3600000))return 'Check the time this exercise was recorded.';
  if(l.notes && (typeof l.notes!=='string'||l.notes.length>1000))return 'Notes must be 1,000 characters or fewer.';
+ if(l.holds!=null&&(l.mode!=='time'||!Array.isArray(l.holds)||!l.holds.length||l.holds.length>100||l.holds.some(x=>!Number.isFinite(x)||x<1||x>86400)||l.holds.reduce((a,b)=>a+b,0)>86400||l.value!==Math.max(...l.holds)))return 'Check the individual hold times.';
+ if(l.rangeCm!=null&&(!LINKED_RANGE[l.id]||!Number.isFinite(l.rangeCm)||l.rangeCm< -100||l.rangeCm>200))return 'Check the linked floor-gap measurement.';
  if(l.cardioSteps!=null){
   const steps=l.cardioSteps;
   if(!isFootCardio(l.id)||!Number.isSafeInteger(steps.total)||!Number.isSafeInteger(steps.today)
@@ -1239,6 +1261,7 @@ function entryProblem(l){
  if(['sets','bodysets'].includes(l.mode)){
   if(!Array.isArray(l.sets)||!l.sets.length||l.sets.length>100)return 'Enter 1 to 100 completed sets.';
   if(!l.sets.every(s=>s&&(l.mode!=='sets'||Number.isFinite(s.weight)&&s.weight>0&&s.weight<=1000)&&Number.isInteger(s.reps)&&s.reps>0&&s.reps<=1000))return 'Use 1 to 1,000 whole reps and, for weighted sets, a weight above 0 and up to 1,000 kg.';
+  if(l.sets.some(s=>(s.durationSeconds!=null&&(!Number.isInteger(s.durationSeconds)||s.durationSeconds<1||s.durationSeconds>86400))||(s.restAfterSeconds!=null&&(!Number.isInteger(s.restAfterSeconds)||s.restAfterSeconds<0||s.restAfterSeconds>86400))))return 'Check set and rest times.';
   return '';
  }
  const bounds={reps:[1,100000,'reps'],time:[1,86400,'seconds'],range:[-100,200,'cm'],distance:[0.001,1000,'km'],duration:[0.1,1440,'minutes']};
