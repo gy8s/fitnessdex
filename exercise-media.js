@@ -21,7 +21,7 @@ function setMessage(id,msg){
 function panel(id){
  if(!/^e\d{3}$/.test(id))return '';
  const image=urls.get(id);
- return '<div class="fd-media"><h4>Personal exercise illustration</h4>'
+ return '<div class="fd-media" data-exercise-media="'+id+'"><h4>Personal exercise illustration</h4>'
   +'<div class="fd-media-preview">'+(image?'<img src="'+escapeHTML(image)+'" alt="Personal reference illustration for this exercise">':'<span class="fd-media-empty">No image added yet</span>')+'</div>'
   +'<div class="fd-media-actions"><label class="fd-media-upload" for="fd-media-file-'+id+'">'+(image?'Replace image / GIF':'Add image / GIF')+'</label>'
   +'<input id="fd-media-file-'+id+'" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="fdExerciseMediaAdd(\''+id+'\',this.files[0]);this.value=\'\'">'
@@ -29,6 +29,7 @@ function panel(id){
   +'<p class="fd-media-note">Private to this browser. Not uploaded or cloud-synced. Add only media you have permission to use.</p>'
   +'<span class="fd-media-message" id="fd-media-message-'+id+'" role="status">'+escapeHTML(error)+'</span></div>';
 }
+function refreshPanels(id){for(const node of document.querySelectorAll('[data-exercise-media]')){const key=node.dataset.exerciseMedia;if(!id||key===id)node.outerHTML=panel(key);}}
 function storeWrite(id,blob){
  return new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readwrite');
@@ -42,7 +43,7 @@ window.fdExerciseMediaAdd=async(id,file)=>{
  if(!db){setMessage(id,error||'Local image storage is not available.');return;}
  if(!/^e\d{3}$/.test(id)||!types.has(file.type)){setMessage(id,'Choose a PNG, JPEG, WebP or GIF image.');return;}
  if(file.size>MAX_BYTES){setMessage(id,'Choose a file smaller than 20 MB.');return;}
- try{await storeWrite(id,file);setImage(id,file);if(typeof window.render==='function')window.render();}
+ try{await storeWrite(id,file);setImage(id,file);refreshPanels(id);}
  catch(e){setMessage(id,'Could not save image: '+(e.message||'storage error'));}
 };
 window.fdExerciseMediaRemove=async id=>{
@@ -51,7 +52,7 @@ window.fdExerciseMediaRemove=async id=>{
   await storeWrite(id,null);
   const old=urls.get(id);if(old)URL.revokeObjectURL(old);
   objects.delete(id);urls.delete(id);
-  if(typeof window.render==='function')window.render();
+  refreshPanels(id);
  }catch(e){setMessage(id,'Could not remove image: '+(e.message||'storage error'));}
 };
 async function initialise(){
@@ -71,7 +72,7 @@ async function initialise(){
   });
   for(const item of items)if(item?.id&&item.blob instanceof Blob)setImage(item.id,item.blob);
  }catch(e){error='Local image storage unavailable: '+(e.message||'unknown error');}
- if(typeof window.render==='function')window.render();
+ refreshPanels();
 }
 window.addEventListener('pagehide',event=>{if(!event.persisted)for(const url of urls.values())URL.revokeObjectURL(url);});
 initialise();

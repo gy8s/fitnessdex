@@ -31,7 +31,17 @@ const model=()=>S.v8&&Array.isArray(S.v8.tracks)&&Array.isArray(S.v8.sessions)?S
 const byTrack=id=>model().tracks.find(x=>x.id===id);
 const variants=id=>{const e=ex(id);return e?DATA.filter(x=>x.cat===e.cat&&x.family===e.family&&x.mode===e.mode):[];};
 const trackSessions=id=>model().sessions.filter(s=>s.trackId===id).sort((a,b)=>Date.parse(a.completedAt)-Date.parse(b.completedAt));
-const refLog=id=>S.logs.find(l=>logId(l)===id);
+function refLog(id){
+ if(!CACHE.progressionLogs){
+  const index=new Map();
+  for(const log of S.logs){
+   const key=logId(log);
+   if(!index.has(key))index.set(key,log);
+  }
+  CACHE.progressionLogs=index;
+ }
+ return CACHE.progressionLogs.get(id);
+}
 const settledSession=s=>Array.isArray(s.setRefs)&&s.setRefs.some(r=>refLog(r.logId)?.sets?.[r.setIndex]);
 const sessions=id=>trackSessions(id).filter(settledSession);
 const readSet=r=>refLog(r.logId)?.sets?.[r.setIndex];
@@ -56,7 +66,7 @@ function metricsFor(track,id){
   if(!all.length&&!skipped)continue;
   const hit=all.length>0&&!skipped&&!session.partial&&all.every(r=>toN(readSet(r)?.reps)>=r.target);
   results.push({hit,best:Math.max(0,...all.map(r=>toN(readSet(r)?.reps))),date:session.completedAt});
-  if(hit){streak++;misses=0;if(streak>=2){level++;streak=0;}}
+  if(hit){const rests=all.map(r=>readSet(r)?.restAfterSeconds).filter(Number.isFinite);const strong=Number.isFinite(session.restTargetSeconds)&&rests.length>0&&rests.every(x=>x<=session.restTargetSeconds+15)&&all.every(r=>toN(readSet(r)?.reps)>=r.target+2);streak+=strong?2:1;misses=0;if(streak>=2){level++;streak=0;}}
   else{streak=0;misses++;if(misses>=3){level=Math.max(0,level-1);misses=0;}}
  }
  return {level,results};
@@ -108,7 +118,7 @@ function chooseExercise(id){
 function scrollTop(){window.scrollTo({top:0,behavior:'instant'});}
 function list(){
  const list=model().tracks.slice().reverse();
- return '<section class="fd-p-page"><div class="fd-p-heading"><small>TRAINING MODE</small><h1>Your progressions</h1><p>Every real set counts. Develop repetitions, variations, or both.</p></div>'+
+ return '<section class="fd-p-page"><div class="fd-p-heading"><h1>Progressions</h1></div>'+
   '<div class="fd-p-list">'+list.map(t=>'<button class="fd-p-card" onclick="fdProgHub(\''+t.id+'\')"><strong>'+escP(ex(t.baseId)?.name||t.baseId)+'</strong><span>'+escP(FOCI[t.focus])+' · '+sessions(t.id).length+' saved sessions</span><b>›</b></button>').join('')+'</div>'+
   (!list.length?'<p class="hint">No progression tracks yet. Choose an exercise to begin one.</p>':'')+
   '<button class="fd-p-primary" onclick="navigate(\'log\')">Choose an exercise</button></section>';
@@ -117,7 +127,7 @@ function setup(){
  const e=ex(view.exercise),last=observedBest(e.id);
  const choices=variants(e.id).filter(x=>x.id!==e.id);
  return '<section class="fd-p-page"><button class="fd-p-back" onclick="fdProgBack()">‹ Back</button>'+
-  '<div class="fd-p-heading"><small>NEW PROGRESSION</small><h1>'+escP(e.name)+'</h1><p>Choose how to develop this movement. Targets are adjustable, and every variation remains independent.</p></div>'+
+  '<div class="fd-p-heading"><small>NEW PROGRESSION</small><h1>'+escP(e.name)+'</h1></div>'+
   '<div class="fd-p-form"><label for="fd-p-focus">What do you want to develop?</label><select id="fd-p-focus" onchange="fdProgFocusChanged(this.value)">'+Object.keys(FOCI).map(x=>'<option value="'+x+'">'+FOCI[x]+'</option>').join('')+'</select>'+
   '<div class="fd-p-variant-config" id="fd-p-variant-config" hidden><label for="fd-p-variant">A variation to practice</label><select id="fd-p-variant">'+choices.map(x=>'<option value="'+x.id+'">'+escP(x.name)+'</option>').join('')+'</select>'+
   (choices.length?'':'<p class="hint">No other variation with comparable logging units is available for this movement.</p>')+'</div>'+
@@ -136,21 +146,21 @@ function historyChart(t){
 }
 function hub(){
  const t=byTrack(view.id);if(!t)return list();
- const done=sessions(t.id),badges=awards().filter(x=>x.earned);
+ const done=sessions(t.id),allAwards=awards(),badges=allAwards.filter(x=>x.earned);
  const best=observedBest(t.baseId),primary=metricsFor(t,t.baseId);
  const supports=plateau(t,t.baseId)?support(t):[];
  return '<section class="fd-p-page"><button class="fd-p-back" onclick="fdProgBack()">‹ Progressions</button>'+
-  '<div class="fd-p-heading"><small>'+escP(FOCI[t.focus])+'</small><h1>'+escP(ex(t.baseId).name)+'</h1><p>Only your completed sets determine improvement. Session targets are suggestions you can change.</p></div>'+
+  '<div class="fd-p-heading"><small>'+escP(FOCI[t.focus])+'</small><h1>'+escP(ex(t.baseId).name)+'</h1><p>Adjust the suggested targets as needed.</p></div>'+
   '<div class="fd-p-stats"><div><strong>'+done.length+'</strong><span>Sessions</span></div><div><strong>'+best+'</strong><span>Best recorded set</span></div><div><strong>+'+primary.level+'</strong><span>Target increases</span></div></div>'+
   (draft?.trackId===t.id?'<button class="fd-p-primary" onclick="fdProgResume()">Resume unfinished session</button>':draft?'<div class="fd-p-support"><strong>Another session is unfinished</strong><p>You can resume it or discard that unsaved draft before starting here.</p><button onclick="fdProgResume()">Resume unfinished session</button><button onclick="fdProgDiscardDraft()">Discard unfinished draft</button></div>':'<button class="fd-p-primary" onclick="fdProgBegin()">Begin next session</button>')+
   '<p class="fd-p-help">Targets increase after two successful sessions of each variation. Three difficult sessions can ease the targets. Switching variations does not erase progress.</p>'+
   (supports.length?'<div class="fd-p-support"><strong>Possible plateau</strong><p>Several comparable attempts have not improved. Try one optional supporting exercise, or take an easier session.</p><button onclick="fdProgSupport(\''+supports[0].id+'\')">Try '+escP(supports[0].name)+'</button></div>':'')+
-  '<details class="fd-p-fold"><summary>Persistence awards · '+badges.length+' earned</summary>'+awardRows()+'</details>'+
+ '<details class="fd-p-fold"><summary>Persistence awards · '+badges.length+' earned</summary>'+awardRows(allAwards)+'</details>'+
   '<details class="fd-p-fold"><summary>Performance history</summary>'+historyChart(t)+'</details>'+
   '<details class="fd-p-fold"><summary>Training balance & rest</summary>'+  '<label for="fd-p-focus-update">Training focus</label><select id="fd-p-focus-update">'+Object.keys(FOCI).map(x=>'<option value="'+x+'" '+(x===t.focus?'selected':'')+'>'+FOCI[x]+'</option>').join('')+'</select>'+  '<label for="fd-p-variant-update">Practice variation</label><select id="fd-p-variant-update">'+variants(t.baseId).filter(x=>x.id!==t.baseId).map(x=>'<option value="'+x.id+'" '+(x.id===t.variantId?'selected':'')+'>'+escP(x.name)+'</option>').join('')+'</select>'+  '<label for="fd-p-count-update">Sets per session</label><select id="fd-p-count-update">'+[3,5].map(x=>'<option value="'+x+'" '+(x===t.setCount?'selected':'')+'>'+x+' sets</option>').join('')+'</select>'+  '<label for="fd-p-rest-update">Rest timer</label><select id="fd-p-rest-update">'+[60,90,120,180].map(x=>'<option value="'+x+'" '+(x===t.restSec?'selected':'')+'>'+x+' seconds</option>').join('')+'</select>'+  '<button onclick="fdProgUpdatePlan()">Save plan settings</button><button onclick="fdProgNewTrack()">Start a separate progression</button></details></section>';
 }
-function awardRows(){
- return BADGES.map((a,i)=>{const x=awards()[i];return '<div class="fd-p-award"><span class="'+(x.earned?'earned':'')+'">'+(x.earned?'◆':'○')+'</span><div><b>'+a.name+'</b><small>'+a.detail+'</small></div></div>';}).join('');
+function awardRows(items=awards()){
+ return items.map(x=>'<div class="fd-p-award"><span class="'+(x.earned?'earned':'')+'">'+(x.earned?'◆':'○')+'</span><div><b>'+x.name+'</b><small>'+x.detail+'</small></div></div>').join('');
 }
 function plan(t){
  const count=t.setCount||3,focus=t.focus,base=t.baseId,variant=t.variantId||base;
@@ -165,7 +175,7 @@ function plan(t){
 function start(){
  const t=byTrack(view.id);if(!t||draft)return;
  const planned=plan(t);
- draft={trackId:t.id,runId:'ps-'+uid(),startedAt:new Date().toISOString(),planned,actual:[],selectedId:planned[0].id,selectedTarget:planned[0].target,restUntil:null};
+ draft={trackId:t.id,runId:'ps-'+uid(),startedAt:new Date().toISOString(),planned,actual:[],selectedId:planned[0].id,selectedTarget:planned[0].target,restTargetSeconds:t.restSec,restUntil:null};
  draftSave();view.kind='session';render();scrollTop();
 }
 function step(){
@@ -184,6 +194,7 @@ function step(){
   '<div class="fd-p-inline-edit"><label for="fd-p-reps">Actual reps</label><input id="fd-p-reps" aria-label="Actual repetitions" type="number" min="0" max="1000" step="1" value="'+draft.selectedTarget+'">'+
    (weighted?'<label for="fd-p-weight">Weight (kg)</label><input id="fd-p-weight" type="number" min="0.5" max="1000" step="0.5" value="'+(defaultWeight||'')+'" placeholder="kg">':'')+'</div>'+
   '<button class="fd-p-change" onclick="fdProgShowVariants()">Change exercise variation</button>'+
+  '<details class="fd-p-fold"><summary>Set timing (optional)</summary><input id="fd-p-set-time" type="number" inputmode="numeric" min="1" max="86400" placeholder="Seconds"><button class="fd-p-change" onclick="fdProgSetTimer(this)">Start timer</button></details>'+
   '<button class="fd-p-primary" onclick="fdProgRecordSet()">Log this set</button>'+
   '<button class="fd-p-muted" onclick="fdProgSkipSet()">Skip this set</button>'+
   '<p class="fd-p-help">You can switch exercises between any sets. FitnessDex records the actual movement, not the original target.</p>'+
@@ -198,7 +209,7 @@ function chooseVariant(){
 function rest(){
  if(!draft)return list();
  const left=Math.max(0,Math.ceil((draft.restUntil-Date.now())/1000)),previous=draft.actual[draft.actual.length-1],miss=previous&&!previous.skipped&&previous.reps<previous.target;
- return '<section class="fd-p-page fd-p-restscreen"><button class="fd-p-back" onclick="fdProgPause()">‹ Save for later</button><div class="fd-p-heading"><small>RECOVER</small><h1>Rest before your next set</h1></div>'+
+ return '<section class="fd-p-page fd-p-restscreen"><button class="fd-p-back" onclick="fdProgPause()">‹ Save for later</button><div class="fd-p-heading"><h1>Rest before your next set</h1></div>'+
   '<strong class="fd-p-restclock" id="fd-p-rest-count">'+formatTime(left)+'</strong>'+
   (previous&&!previous.skipped?'<div class="fd-v3-rest-status '+(miss?'is-adjusted':'is-met')+'"><span aria-hidden="true">'+(miss?'↗':'✓')+'</span><div><strong>Set logged · '+previous.reps+' / '+previous.target+' reps</strong><small>'+(miss?'You can switch to another variation next.':'Target met. Recover before continuing.')+'</small></div></div>':'')+
   (miss?'<p class="fd-p-help">Missed targets don’t erase your session. Rest or change variation as needed.</p>':'<p class="fd-p-help">Rest as needed. You can continue or end the session without penalty.</p>')+
@@ -214,14 +225,17 @@ function review(){
  const completed=draft.actual.filter(x=>!x.skipped);
  const sum=completed.reduce((a,x)=>a+x.reps,0);
  const hit=completed.filter(x=>x.reps>=x.target).length;
+ const above=completed.filter(x=>x.reps>x.target).length;
  return '<section class="fd-p-page fd-p-review">'+
   '<div class="fd-p-heading"><small>SESSION REVIEW</small><h1>Ready to save?</h1><p>Check the movements and repetitions you actually performed.</p></div>'+
   '<div class="fd-v3-recap"><div><b>'+sum+'</b><span>repetitions</span></div><div><b>'+completed.length+'</b><span>sets logged</span></div><div><b>'+hit+'</b><span>targets met</span></div></div>'+
+  (above?'<p class="fd-p-help">'+above+' sets exceeded the target.</p>':'')+
   '<div class="fd-v3-review-list">'+draft.actual.map((x,i)=>'<div class="fd-v3-review-row '+(x.skipped?'is-skipped':x.reps>=x.target?'is-met':'is-adjusted')+'">'+
      '<span class="fd-v3-review-marker">'+(x.skipped?'–':x.reps>=x.target?'✓':'•')+'</span><div><small>SET '+(i+1)+'</small><strong>'+(x.skipped?'Skipped':escP(ex(x.id)?.name||x.id))+'</strong></div>'+
      '<b>'+(x.skipped?'—':x.reps+'<small> / '+x.target+' reps</small>')+'</b></div>').join('')+'</div>'+
   (hit<completed.length?'<p class="fd-p-help">Some targets were missed. Your completed sets still count as training, and you can adjust your next session.</p>':'')+
   '<button class="fd-p-primary" '+(completed.length?'':'disabled')+' onclick="fdProgSave()">Save '+completed.length+' set'+(completed.length===1?'':'s')+'</button>'+
+  (draft.actual.length===draft.planned.length&&draft.planned.length<8?'<button class="fd-p-change" onclick="fdProgExtraSet()">Add another set</button>':'')+
   '<button class="fd-p-muted" onclick="fdProgPause()">Keep as unfinished draft</button></section>';
 }
 function outcome(){
@@ -306,12 +320,15 @@ window.fdProgVariant=id=>{
  draft.selectedId=id;draft.selectedTarget=prescription(t,id,draft.actual.length);draftSave();
  view.kind='session';render();scrollTop();
 };
+window.fdProgSetTimer=b=>{const field=document.getElementById('fd-p-set-time');if(!field)return;if(b.dataset.started){field.value=String(Math.max(1,Math.min(86400,Math.round((Date.now()-Number(b.dataset.started))/1000))));delete b.dataset.started;b.textContent='Start timer';}else{b.dataset.started=String(Date.now());b.textContent='Stop timer';}};
 window.fdProgRecordSet=()=>{
+ if(document.querySelector?.('.fd-p-fold [data-started]'))return alert('Stop the set timer first.');
  if(!draft||draft.actual.length>=draft.planned.length)return;
  const id=draft.selectedId,e=ex(id),reps=Number(document.getElementById('fd-p-reps')?.value);
  const weight=e?.mode==='sets'?Number(document.getElementById('fd-p-weight')?.value):null;
+ const timing=document.getElementById('fd-p-set-time')?.value||'';const durationSeconds=timing===''?null:Number(timing);if(durationSeconds!==null&&(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>86400))return alert('Enter set time in whole seconds.');
  if(!Number.isInteger(reps)||reps<1||reps>1000||e?.mode==='sets'&&(!Number.isFinite(weight)||weight<=0||weight>1000))return alert('Enter actual repetitions'+(e?.mode==='sets'?' and a positive weight':'')+'. Use Skip for an unperformed set.');
- draft.actual.push({id,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,reps,weight,performedAt:new Date().toISOString()});
+ draft.actual.push({id,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,reps,weight,...(durationSeconds!==null?{durationSeconds}:{}),performedAt:new Date().toISOString()});
  advance();
 };
 window.fdProgSkipSet=()=>{if(!draft)return;draft.actual.push({id:draft.selectedId,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,skipped:true});advance();};
@@ -320,14 +337,32 @@ function advance(){
  if(i>=draft.planned.length){view.kind='review';}
  else{
   draft.selectedId=draft.planned[i].id;draft.selectedTarget=draft.planned[i].target;
-  draft.restUntil=Date.now()+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
+  draft.restStartedAt=Date.now();draft.restUntil=draft.restStartedAt+(draft.restTargetSeconds||byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
  }
  draftSave();render();scrollTop();
 }
-window.fdProgContinue=()=>{if(!draft)return;stopTick();draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
+window.fdProgExtraSet=()=>{if(!draft||draft.actual.length!==draft.planned.length||draft.planned.length>=8)return;const last=draft.planned[draft.planned.length-1];draft.planned.push({...last});advance();};
+window.fdProgContinue=()=>{if(!draft)return;stopTick();const prev=draft.actual[draft.actual.length-1];if(prev&&!prev.skipped&&Number.isFinite(draft.restStartedAt))prev.restAfterSeconds=Math.max(0,Math.min(86400,Math.round((Date.now()-draft.restStartedAt)/1000)));draft.restStartedAt=null;draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
 window.fdProgAddRest=()=>{if(!draft)return;draft.restUntil=Math.max(Date.now(),draft.restUntil||0)+30000;draftSave();render();};
 window.fdProgFinishEarly=()=>{if(!draft)return;stopTick();view.kind='review';render();};
 window.fdProgPause=()=>{if(!draft)return;stopTick();draftSave();view={kind:'hub',id:draft.trackId,exercise:byTrack(draft.trackId)?.baseId};tab='progression';render();scrollTop();};
+window.fdCanLeaveProgression=()=>{
+ if(!draft||!['session','rest','variants','review'].includes(view.kind))return true;
+ if(!confirm('Discard this progression session? Your sets won’t be saved.'))return false;
+ const track=byTrack(draft.trackId);
+ draftClear();
+ view=track?{kind:'hub',id:track.id,exercise:track.baseId}:{kind:'list',id:null,exercise:null};
+ return true;
+};
+window.fdProgressionBack=()=>{
+ if(view.kind==='list')return false;
+ if(view.kind==='variants'){window.fdProgReturnSet();return true;}
+ const previousView=view;
+ if(!window.fdCanLeaveProgression())return true;
+ if(view===previousView)window.fdProgBack();
+ else{render();scrollTop();}
+ return true;
+};
 window.fdProgSupport=id=>{
  const t=byTrack(view.id);if(!t||!support(t).some(s=>s.id===id))return;
  // A supporting exercise remains optional and is logged as a standalone record.
@@ -349,7 +384,7 @@ window.fdProgSave=()=>{
   const d=stamp(new Date(a.performedAt)),key=a.id+'|'+d;
   if(!grouped.has(key))grouped.set(key,{id:a.id,date:d,sets:[],refs:[]});
   const group=grouped.get(key);group.refs.push({id:a.id,target:a.target,plannedId:a.plannedId,setIndex:group.sets.length});
-  group.sets.push(ex(a.id).mode==='sets'?{reps:a.reps,weight:a.weight}:{reps:a.reps});
+  group.sets.push({reps:a.reps,...(ex(a.id).mode==='sets'?{weight:a.weight}:{}),...(Number.isInteger(a.restAfterSeconds)?{restAfterSeconds:a.restAfterSeconds}:{}),...(Number.isInteger(a.durationSeconds)?{durationSeconds:a.durationSeconds}:{})});
  }
  const entries=[];
  for(const group of grouped.values()){
@@ -359,7 +394,7 @@ window.fdProgSave=()=>{
   entries.push(entry);logIds.push(at);
   refs.push(...group.refs.map(r=>({...r,logId:at})));
  }
- const savedSession={id:sessionId,trackId:t.id,completedAt:new Date().toISOString(),partial:draft.actual.length<draft.planned.length,setRefs:refs,skips:draft.actual.filter(x=>x.skipped).map(x=>({id:x.id,target:x.target})),logIds};
+ const savedSession={id:sessionId,trackId:t.id,restTargetSeconds:draft.restTargetSeconds||t.restSec,completedAt:new Date().toISOString(),partial:draft.actual.length<draft.planned.length,setRefs:refs,skips:draft.actual.filter(x=>x.skipped).map(x=>({id:x.id,target:x.target})),logIds};
  S.logs.push(...entries);S.v8.sessions.push(savedSession);
  resetDerived();
  const revoked=reconcileCompleted(),claimed=claimReady(),newMilestones=earnedMilestones().filter(x=>!beforeMilestones.has(x.id));
@@ -377,6 +412,10 @@ const priorAchievements=achievements;
 achievements=function(){return priorAchievements()+'<section class="fd-p-award-collection"><h2>Progression persistence</h2><p class="hint">These awards recognise real sessions and returning after breaks, not perfect completion of every target.</p>'+awardRows()+'</section>';};
 // If navigation leaves the programme, retain an unfinished session locally but stop its timer.
 const oldNavigate=navigate;
-navigate=function(next){if(next!=='progression'){stopTick();if(draft)draftSave();}oldNavigate(next);};
+navigate=function(next){
+ const moved=oldNavigate(next);
+ if(moved&&next!=='progression'){stopTick();if(draft)draftSave();}
+ return moved;
+};
 draftLoad();
 })();
