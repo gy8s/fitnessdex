@@ -64,6 +64,14 @@ public final class RemindersPlugin extends Plugin {
     }
 
     @Override
+    public void load() {
+        super.load();
+        // A cold start delivers the notification intent via Activity.getIntent(),
+        // not necessarily through onNewIntent. Retain the event until JS subscribes.
+        handleOnNewIntent(getActivity().getIntent());
+    }
+
+    @Override
     protected void handleOnNewIntent(Intent intent) {
         if (intent == null) return;
         String section;

@@ -271,6 +271,8 @@ public final class ReminderScheduler extends BroadcastReceiver {
         }
         Intent open = new Intent(context, MainActivity.class)
             .setAction(OPEN)
+            .putExtra(OPEN_SECTION, section)
+            .putExtra("section", section)
             .addCategory(Intent.CATEGORY_DEFAULT)
             .setData(new Uri.Builder().scheme(context.getPackageName()).authority("reminder").appendPath(section).build())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
