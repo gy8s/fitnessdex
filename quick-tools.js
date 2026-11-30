@@ -16,7 +16,7 @@ function collectDraft(){
  if(tab!=='log'||!editId&&window.fdLogStage?.()!=='record')return;
  const date=document.getElementById('date'),notes=document.getElementById('notes');
  if(!date||!notes)return;
- const fields={};for(const id of ['date','clock','notes','session','value','extra','side','stroke','lengths','mobilityType']){
+ const fields={};for(const id of ['date','clock','notes','session','value','extra','side','stroke','lengths','mobilityType','fd-holds']){
   const el=document.getElementById(id);if(el)fields[id]=String(el.value||'').slice(0,500);
  }
  const rows=[...document.querySelectorAll('#setrows .setrow')].slice(0,100).map(row=>({
@@ -43,6 +43,7 @@ window.fdResumeQuickDraft=()=>{
   const area=document.getElementById('setrows');
   if(area)area.innerHTML=formSetRows(ex(d.id),{sets:d.sets.map(x=>({weight:x.weight,reps:x.reps}))});
  }
+ window.fdHoldSync?.();
  toast('Unfinished activity restored. Review the numbers before saving.');
 };
 window.fdDiscardQuickDraft=()=>{
@@ -55,6 +56,7 @@ window.fdRepeatLast=()=>{
  choose(last.id);
  if(['sets','bodysets'].includes(ex(last.id).mode)){window.fdQuickLog?.();const area=document.getElementById('setrows');if(area&&last.sets?.length)area.innerHTML=formSetRows(ex(last.id),last);}
  else{const value=document.getElementById('value');if(value)value.value=last.value??'';
+  const holds=document.getElementById('fd-holds');if(holds){holds.value=(last.holds?.length?last.holds:[last.value]).join(', ');window.fdHoldSync?.();}
   const extra=document.getElementById('extra');if(extra)extra.value=last.mode==='distance'?(last.minutes??''):(last.distance??'');
   for(const id of ['side','stroke','lengths']){const el=document.getElementById(id);if(el&&last[id]!=null)el.value=last[id];}
  }

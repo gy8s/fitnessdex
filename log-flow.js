@@ -52,12 +52,43 @@ function variants(){const exercises=DATA.filter(e=>e.cat===category&&familyName(
  return '<div class="fd-step-screen">'+back('Choose variation',3)+'<header class="fd-step-hero"><small>'+esc(category)+'</small><h1>'+esc(family)+'</h1><p>Which variation did you do?</p></header><div class="fd-option-list">'+exercises.map(e=>item(e,'Select to record')).join('')+'</div></div>';
 }
 function method(){const e=ex(chosen);return '<div class="fd-step-screen fd-method-screen">'+back('Training method',4)+'<header class="fd-step-hero"><small>'+esc(e.cat)+'</small><h1>'+esc(e.name)+'</h1><p>How do you want to train?</p></header><div class="fd-option-list"><button class="fd-option fd-method-choice" onclick="fdQuickLog()"><span><strong>Just log sets and reps</strong><small>Record what you actually complete, without targets</small></span><span class="fd-arrow">›</span></button><button class="fd-option fd-method-choice" onclick="fdStartProgression(\''+e.id+'\')"><span><strong>Follow a progression</strong><small>Suggested sets, variations, recovery and persistence awards</small></span><span class="fd-arrow">›</span></button></div></div>';}
+let holdStart=null,holdTicker=null,holdElement=null;
+function clearHoldClock(){if(holdTicker!==null)clearInterval(holdTicker);holdTicker=null;holdStart=null;holdElement=null;}
+window.fdHoldSync=()=>{
+ const field=document.getElementById('fd-holds'),value=document.getElementById('value'),summary=document.getElementById('fd-hold-summary');
+ if(!field||!value||!summary)return false;
+ const holds=parseHoldDurations(field.value);
+ value.value=holds?Math.max(...holds):'';
+ summary.textContent=holds?holds.length+' hold'+(holds.length===1?'':'s')+' · '+round(holds.reduce((a,b)=>a+b,0),1)+'s total · '+round(Math.max(...holds),1)+'s longest':field.value?'Enter positive times separated by commas.':'No holds recorded yet.';
+ return !!holds;
+};
+window.fdHoldToggle=()=>{
+ const field=document.getElementById('fd-holds'),btn=document.getElementById('fd-hold-toggle'),clock=document.getElementById('fd-hold-clock');
+ if(!field||!btn||!clock)return;
+ if(holdStart!==null&&holdElement===field){
+  const elapsed=Math.floor((Date.now()-holdStart)/1000);clearHoldClock();btn.textContent='Start next hold';clock.textContent='0:00';
+  if(elapsed<1)return toast('Hold for at least one second.');
+  if(field.value.trim()&&!parseHoldDurations(field.value))return toast('Correct the existing hold times before adding another.');
+  const next=(field.value.trim()?field.value+', ':'')+elapsed;
+  if(!parseHoldDurations(next))return toast('Hold limit reached. Save this activity first.');
+  field.value=next;window.fdHoldSync();field.dispatchEvent(new Event('input',{bubbles:true}));return;
+ }
+ clearHoldClock();
+ if(field.value.trim()&&!parseHoldDurations(field.value))return toast('Correct the existing hold times first.');
+ holdStart=Date.now();holdElement=field;btn.textContent='Stop hold';
+ holdTicker=setInterval(()=>{if(!field.isConnected){clearHoldClock();return;}const sec=Math.max(0,Math.floor((Date.now()-holdStart)/1000));clock.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');},200);
+};
+function holdPanel(l){
+ const vals=l?.holds?.length?l.holds:l?.value?[l.value]:[];
+ const total=vals.reduce((a,b)=>a+b,0);
+ return '<div class="fd-hold-panel"><div class="fd-hold-clock" id="fd-hold-clock" aria-live="off">0:00</div><button type="button" class="primary" id="fd-hold-toggle" onclick="fdHoldToggle()">Start hold</button><label for="fd-holds">Hold times (seconds, separated by commas)</label><input id="fd-holds" type="text" inputmode="decimal" value="'+esc(vals.join(', '))+'" placeholder="e.g. 25, 40, 55" oninput="fdHoldSync()"><input type="hidden" id="value" value="'+esc(vals.length?Math.max(...vals):'')+'"><p id="fd-hold-summary" class="hint">'+(vals.length?vals.length+' holds · '+round(total,1)+'s total · '+round(Math.max(...vals),1)+'s longest':'No holds recorded yet.')+'</p></div>';
+}
 function record(){
  const e=ex(chosen)||DATA[0], l=editId?S.logs.find(x=>logId(x)===editId):null,m=e.mode;
  const setMode=m==='sets'||m==='bodysets';
  const defaultSets=l||null;
  const valueTitle=m==='time'?'Seconds':m==='range'?'Gap from floor (cm)':m==='duration'?'Minutes':'Distance (km)';
- const metrics=setMode?'<label class="fd-record-label">'+(m==='sets'?'Weight and repetitions':'Repetitions per set')+'</label><div id="setrows">'+formSetRows(e,defaultSets)+'</div><div class="fd-set-actions"><button class="small" type="button" onclick="addSet()">+ Add set</button>'+(logsFor(e.id).some(x=>x.sets?.length)?'<button class="small" type="button" onclick="prefillSets()">Use last session</button>':'')+'</div>':'<div class="field"><label for="value">'+valueTitle+'</label><input id="value" type="number" '+(m==='range'?'':'min="0"')+' step="any" value="'+esc(l?.value??'')+'" placeholder="'+esc(e.unit)+'"></div>';
+ const metrics=setMode?'<label class="fd-record-label">'+(m==='sets'?'Weight and repetitions':'Repetitions per set')+'</label><div id="setrows">'+formSetRows(e,defaultSets)+'</div><div class="fd-set-actions"><button class="small" type="button" onclick="addSet()">+ Add set</button>'+(logsFor(e.id).some(x=>x.sets?.length)?'<button class="small" type="button" onclick="prefillSets()">Use last session</button>':'')+'</div>':m==='time'?holdPanel(l):'<div class="field"><label for="value">'+valueTitle+'</label><input id="value" type="number" '+(m==='range'?'':'min="0"')+' step="any" value="'+esc(l?.value??'')+'" placeholder="'+esc(e.unit)+'"></div>';
  const extra=m==='distance'||m==='duration'?'<div class="field"><label for="extra">'+(m==='distance'?'Minutes':'Distance (km)')+' (optional)</label><input id="extra" type="number" min="0" step="any" value="'+esc(m==='distance'?l?.minutes??'':l?.distance??'')+'"></div>':'';
  const isSwim=m==='duration'&&(e.id==='e051'||['e121','e122','e123','e124'].includes(e.id));
  const swim=isSwim?'<div class="two"><div class="field"><label for="stroke">Stroke</label><select id="stroke">'+['','Front crawl','Breaststroke','Backstroke','Butterfly','Mixed'].map(x=>'<option '+(x===(l?.stroke||'')?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div class="field"><label for="lengths">Lengths</label><input id="lengths" type="number" min="0" step="1" value="'+esc(l?.lengths??'')+'"></div></div>':'';
@@ -80,5 +111,5 @@ window.fdLogBack=()=>{if(editId){editId=null;stage='variants';}else if(stage==='
 navigate=function(next){if(next==='log'){stage='type';query='';family=null;editId=null;}baseNavigate(next);};
 choose=function(id){if(!ex(id))return;returnStage='variants';stage=['sets','bodysets'].includes(ex(id).mode)?'method':'record';category=ex(id).cat;family=familyName(ex(id));baseChoose(id);};
 logForm=function(){return editId?record():stage==='type'?categories():stage==='find'?find():stage==='variants'?variants():stage==='method'?method():stage==='done'?done():record();};
-submitLog=function(){const before=S.logs.length,wasEdit=!!editId;baseSubmit();if(!wasEdit&&S.logs.length>before){stage='done';tab='log';render();top();}};
+submitLog=function(){if(ex(chosen)?.mode==='time'&&document.getElementById('fd-holds')){if(holdStart!==null&&holdElement===document.getElementById('fd-holds'))return alert('Stop the active hold before saving.');if(!window.fdHoldSync())return alert('Record at least one valid hold.');}const before=S.logs.length,wasEdit=!!editId;baseSubmit();if(!wasEdit&&S.logs.length>before){stage='done';tab='log';render();top();}};
 })();

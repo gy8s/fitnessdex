@@ -317,6 +317,16 @@ function logWhen(l){
   return NaN;
 }
 function logId(l){return l.at||l.logId;}
+function holdDurations(l){
+  return Array.isArray(l.holds)&&l.holds.length?l.holds:[n(l.value)];
+}
+function parseHoldDurations(raw){
+ if(typeof raw!=='string'||!raw.trim())return null;
+ const parts=raw.split(',').map(x=>x.trim());
+ if(parts.length>100||parts.some(x=>!/^\d+(?:\.\d+)?$/.test(x)))return null;
+ const values=parts.map(Number);
+ return values.every(x=>Number.isFinite(x)&&x>=1&&x<=86400)&&values.reduce((a,b)=>a+b,0)<=86400?values:null;
+}
 function logMetrics(l){
   const sets=Array.isArray(l.sets)?l.sets:(l.mode==='reps'?[{reps:n(l.value)}]:[]);
   return {sets:l.mode==='reps'?0:sets.filter(s=>n(s.reps)>0).length,
@@ -327,7 +337,8 @@ function logMetrics(l){
     e1rm:Math.max(0,...sets.filter(s=>n(s.weight)>0&&n(s.reps)>=1&&n(s.reps)<=10).map(s=>n(s.weight)*(1+n(s.reps)/30))),
     minutes:n(l.minutes)+(l.mode==='duration'?n(l.value):0),
     distance:n(l.distance)+(l.mode==='distance'?n(l.value):0),
-    seconds:l.mode==='time'?n(l.value):0,
+    seconds:l.mode==='time'?holdDurations(l).reduce((a,b)=>a+b,0):0,
+    longestHold:l.mode==='time'?Math.max(0,...holdDurations(l)):0,
     range:l.mode==='range'?n(l.value):null};
 }
 function completedLogs(){
@@ -339,7 +350,7 @@ function isSeen(id){return logsFor(id).length>0;}
 function stats(id){
  if(CACHE.stats[id])return CACHE.stats[id];
  const rows=logsFor(id),m=rows.map(logMetrics),sessionMap={};
- const base={sessions:countSessions(rows),records:rows.length,sets:m.reduce((a,x)=>a+x.sets,0),lifetimeReps:m.reduce((a,x)=>a+x.reps,0),lifetimeKgReps:m.reduce((a,x)=>a+x.kgReps,0),lifetimeDistance:m.reduce((a,x)=>a+x.distance,0),lifetimeMinutes:m.reduce((a,x)=>a+x.minutes,0),lifetimeSeconds:m.reduce((a,x)=>a+x.seconds,0),bestSet:Math.max(0,...m.map(x=>x.bestReps)),bestSessionReps:0,bestVolume:0,topLoad:Math.max(0,...m.map(x=>x.topLoad)),e1rm:Math.max(0,...m.map(x=>x.e1rm)),bestDistance:Math.max(0,...m.map(x=>x.distance)),bestMinutes:Math.max(0,...m.map(x=>x.minutes)),bestHold:Math.max(0,...m.map(x=>x.seconds)),bestPace:null,rangeBySide:{},rangeBaseline:{},repsAtLoad:{}};
+ const base={sessions:countSessions(rows),records:rows.length,sets:m.reduce((a,x)=>a+x.sets,0),lifetimeReps:m.reduce((a,x)=>a+x.reps,0),lifetimeKgReps:m.reduce((a,x)=>a+x.kgReps,0),lifetimeDistance:m.reduce((a,x)=>a+x.distance,0),lifetimeMinutes:m.reduce((a,x)=>a+x.minutes,0),lifetimeSeconds:m.reduce((a,x)=>a+x.seconds,0),bestSet:Math.max(0,...m.map(x=>x.bestReps)),bestSessionReps:0,bestVolume:0,topLoad:Math.max(0,...m.map(x=>x.topLoad)),e1rm:Math.max(0,...m.map(x=>x.e1rm)),bestDistance:Math.max(0,...m.map(x=>x.distance)),bestMinutes:Math.max(0,...m.map(x=>x.minutes)),bestHold:Math.max(0,...m.map(x=>x.longestHold)),bestPace:null,rangeBySide:{},rangeBaseline:{},repsAtLoad:{}};
  for(let i=0;i<rows.length;i++){
   const row=rows[i],t=m[i],key=row.sessionId||'legacy-'+(logId(row)||i);
   const session=sessionMap[key]||(sessionMap[key]={reps:0,volume:0});
@@ -442,7 +453,7 @@ function progressValue(ch,until=Date.now()){
  switch(ch.kind){
   case 'first_try':{
    const eligible=rows.filter(l=>!completedLogs().some(z=>matchesExercise(z,ch.ex||l.id) && logWhen(z)<ms(ch.issuedAt)));
-   if(ch.minimum&&ch.measure)return eligible.some(l=>{const t=logMetrics(l);return ((ch.measure==='longest_hold'?t.seconds:t[ch.measure])||0)>=ch.minimum})?1:0;
+   if(ch.minimum&&ch.measure)return eligible.some(l=>{const t=logMetrics(l);return ((ch.measure==='longest_hold'?t.longestHold:t[ch.measure])||0)>=ch.minimum})?1:0;
    return eligible.length?1:0; // old challenge compatibility
   }
   case 'discovery':return unique(rows.map(l=>l.id).filter(id=>!completedLogs().some(z=>z.id===id&&logWhen(z)<ms(ch.issuedAt)))).length;
@@ -452,7 +463,7 @@ function progressValue(ch,until=Date.now()){
   case 'weighted_reps_at_load':return rows.flatMap(l=>l.sets||[]).filter(s=>n(s.weight)>=ch.load).reduce((a,s)=>a+n(s.reps),0);
   case 'reps':return met.reduce((a,x)=>a+x.reps,0);
   case 'consecutive':return Math.max(0,...met.map(x=>x.bestReps));
-  case 'longest_hold':return Math.max(0,...met.map(x=>x.seconds));
+  case 'longest_hold':return Math.max(0,...met.map(x=>x.longestHold));
   case 'total_hold_seconds':case 'seconds':return met.reduce((a,x)=>a+x.seconds,0);
   case 'distance':return met.reduce((a,x)=>a+x.distance,0);
   case 'minutes':return met.reduce((a,x)=>a+x.minutes,0);
@@ -814,7 +825,7 @@ function maintenanceStatus(id){
  const rows=logsFor(id);if(!rows.length)return null;
  const last=rows.slice().sort((a,b)=>logWhen(b)-logWhen(a))[0];
  if(Date.now()-logWhen(last)>90*86400000)return 'Dormant';
- const z=stats(id),p=logMetrics(last),e=ex(id);const top=e.mode==='sets'?[p.e1rm,z.e1rm]:e.mode==='bodysets'?[p.bestReps,z.bestSet]:e.mode==='time'?[p.seconds,z.bestHold]:[p.distance||p.minutes,z.bestDistance||z.bestMinutes];
+ const z=stats(id),p=logMetrics(last),e=ex(id);const top=e.mode==='sets'?[p.e1rm,z.e1rm]:e.mode==='bodysets'?[p.bestReps,z.bestSet]:e.mode==='time'?[p.longestHold,z.bestHold]:[p.distance||p.minutes,z.bestDistance||z.bestMinutes];
  return top[1]>0&&top[0]/top[1]>=.9?'Current':'Rebuild';
 }
 function tinyCollection(){const families={};for(const e of DATA){const key=e.cat+' | '+e.family;(families[key]??=[]).push(e);}return Object.entries(families).filter(([,a])=>a.length>=2).map(([name,rows])=>({name,total:rows.length,done:rows.filter(e=>isSeen(e.id)).length})).sort((a,b)=>(a.total-a.done)-(b.total-b.done));}
@@ -991,6 +1002,10 @@ function submitLog(){if(migrationError){alert(migrationError);return;}
   const value=$('value').value;
   if(value===''||!Number.isFinite(Number(value))||(e.mode!=='range'&&Number(value)<=0)||Math.abs(Number(value))>1e6)return alert('Enter a valid result.');
   entry.value=Number(value);
+  if(e.mode==='time'&&$('fd-holds')?.value){
+   const holds=parseHoldDurations($('fd-holds').value);if(!holds)return alert('Enter valid hold times in seconds.');
+   entry.holds=holds;entry.value=Math.max(...holds); // legacy value remains a continuous hold
+  }else if(e.mode==='time')delete entry.holds;
  }
  if(e.mode==='distance'||e.mode==='duration'){
    const extra=$('extra').value;if(extra!==''&&(!Number.isFinite(Number(extra))||Number(extra)<0||Number(extra)>1e6))return alert('Invalid optional distance or duration.');
@@ -1020,7 +1035,7 @@ function logDescription(l){const e=ex(l.id);if(!e)return 'Unknown exercise';cons
  if(l.mode==='reps')return `${n(l.value)} total reps (legacy, consecutive set unknown)`;
  if(e.mode==='bodysets')return (l.sets||[]).map(s=>`${n(s.reps)} reps`).join(' · ');
  if(e.mode==='range')return `${l.value} cm${l.side?' · '+l.side:''}`;
- if(e.mode==='time')return `${l.value} s`;
+ if(e.mode==='time')return l.holds?.length>1?`${round(x.seconds,1)} s total · ${round(x.longestHold,1)} s longest · ${l.holds.length} holds`:`${l.value} s`;
  return `${round(x.distance,2)} km${x.minutes?` · ${round(x.minutes,1)} min`:''}`;
 }
 function history(){
@@ -1060,6 +1075,7 @@ function isSafeEntry(l){
  if(l.notes && (typeof l.notes!=='string'||l.notes.length>1000))return false;
  if(['sets','bodysets'].includes(l.mode))return Array.isArray(l.sets)&&l.sets.length>0&&l.sets.length<=100&&l.sets.every(s=>(l.mode!=='sets'||typeof s.weight==='number'&&Number.isFinite(s.weight)&&s.weight>0&&s.weight<=1000)&&typeof s.reps==='number'&&Number.isInteger(s.reps)&&s.reps>0&&s.reps<=1000);
  if(typeof l.value!=='number'||!Number.isFinite(l.value))return false;
+ if(l.holds!=null&&(l.mode!=='time'||!Array.isArray(l.holds)||!l.holds.length||l.holds.length>100||l.holds.some(x=>typeof x!=='number'||!Number.isFinite(x)||x<1||x>86400)||l.holds.reduce((a,b)=>a+b,0)>86400||l.value!==Math.max(...l.holds)))return false;
  const bounds={reps:[1,100000],time:[1,86400],range:[-100,200],distance:[0.001,1000],duration:[.1,1440]};const [lo,hi]=bounds[l.mode]||[0,1e6];
  if(l.value<lo||l.value>hi)return false;
  if(l.minutes!=null&&(!Number.isFinite(l.minutes)||l.minutes<0||l.minutes>1440))return false;

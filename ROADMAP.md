@@ -190,3 +190,8 @@ Each guided draft has a stable session ID before the first set. The save functio
 - [ ] Health Connect integration/insights: verify Android bridge availability, user permissions and deduplication; distinguish HC (Hybrid Calisthenics) reference content from Health Connect data.
 
 Reference pathways: https://www.hybridcalisthenics.com/pushups ; https://www.hybridcalisthenics.com/pullups ; https://www.hybridcalisthenics.com/squats ; https://www.hybridcalisthenics.com/legraises ; https://www.hybridcalisthenics.com/bridges ; https://www.hybridcalisthenics.com/twists ; https://www.hybridcalisthenics.com/grip ; https://www.hybridcalisthenics.com/lunges ; https://www.hybridcalisthenics.com/elbowlevers ; https://www.hybridcalisthenics.com/clutchflags ; https://www.hybridcalisthenics.com/dips . No third-party media copied. Existing attributes already have XP levels; don't introduce a parallel XP system.
+
+### Playtest implementation notes
+- Multi-hold logging now stores each hold, with legacy value = longest continuous hold. Total volume and PB/challenge metrics are separate. Quick-log drafts retain completed hold times; an interrupted active timer is not automatically credited.
+- Quick set rows have tap/plus/minus rep controls and long press manual edit. Check on installed Android.
+- Guided progression stores actual rest after completed sets and reports above-target reps; adaptive prescription and extra sets remain to be implemented. Rest timing is informational and does not affect difficulty.
