@@ -141,7 +141,7 @@ async function signOut(){
 }
 function authChanged(session){
  const account=session?.user?.id||null;
- if(uid===account && account)return;
+ if(uid===account && account){if(cloudCheckFailed&&!busy&&!choice)setTimeout(()=>startCloudCheck(),0);return;}
  const mine=++epoch;
  uid=account;email=session?.user?.email||'';serverStamp=null;cloudData=null;cloudStamp=null;
  pendingWrite=null;
@@ -284,6 +284,7 @@ async function upload(){
 function queue(delay=1600){if(!uid||paused||choice)return;clearTimeout(timer);timer=setTimeout(upload,delay);}
 window.addEventListener('fitnessdex:saved',()=>{if(uid&&!paused){dirty=true;queue();}});
 window.addEventListener('online',()=>{if(cloudCheckFailed)startCloudCheck();else if(dirty)queue(500);});
+window.addEventListener('focus',()=>{if(cloudCheckFailed&&!busy&&!choice)startCloudCheck();});
 if(!window.supabase?.createClient){draw();return;}
 client=window.supabase.createClient(URL,KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}});
 window.fdCloudClient=()=>client;

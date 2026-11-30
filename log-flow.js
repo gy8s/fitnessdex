@@ -469,4 +469,4 @@ render=function(){
 })();
 
 window.fdHoldSummary=()=>{const node=document.getElementById('fd-hold-summary'),v=document.getElementById('value'),e=document.getElementById('fd-hold-earlier');if(!node||!v||!e)return;const times=parseHoldDurations([e.value.trim(),v.value].filter(Boolean).join(', '));node.textContent=times?times.length+' holds · '+round(times.reduce((a,b)=>a+b,0),1)+' s total · '+Math.max(...times)+' s longest':'';};
-document.addEventListener('input',event=>{if(['value','fd-hold-earlier'].includes(event.target?.id))window.fdHoldSummary();});
+document.addEventListener?.('input',event=>{if(['value','fd-hold-earlier'].includes(event.target?.id))window.fdHoldSummary();});

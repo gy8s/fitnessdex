@@ -61,7 +61,7 @@ function boot(initial,cardioForSave,Clock=Date){
  const window={scrollTo(){},dispatchEvent(e){emitted.push(e.type)},fdCardioForSave:cardioForSave};
  const fn=new Function('window','document','localStorage','Event','alert','confirm','console','Date',
   codeScripts[0]+'\n'+codeScripts[1]+
-  '\nreturn {state:()=>S,save,choose,openDexFamily,openPathNode,submitLog,deleteLog,checkpoint,recoveryRows,restoreCheckpoint,validBackup,editLog,toggleHunt,logsInWindow,importData,today,localTime,streakMetrics,streakBadges};');
+  '\nreturn {state:()=>S,save,choose,openDexFamily,openPathNode,submitLog,deleteLog,checkpoint,recoveryRows,restoreCheckpoint,validBackup,logMetrics,stats,hybridPerformance,editLog,toggleHunt,logsInWindow,importData,today,localTime,streakMetrics,streakBadges};');
  const app=fn(window,doc,storage,function Event(type){this.type=type;},m=>alerts.push(m),()=>true,console,Clock);
  const now=new Clock();
  for(const [id,val] of [['date',app.today()],['clock',app.localTime(now)],['notes',''],['session','standalone']])doc.getElementById(id).value=val;
@@ -778,3 +778,13 @@ function checkCampaignReturns(){
 checkCampaignReturns();
 require('./mobility-catalogue.cjs');
 require('./cloud-sync.cjs');
+
+// New playtest data must retain old saves and distinguish longest from total holds.
+{
+ const b=boot(sample());const old=b.app.state();const hold={id:'e036',mode:'time',at:'multi-hold',date:b.app.today(),performedAt:new Date().toISOString(),value:40,holds:[25,40,35],rangeCm:12};
+ assert(b.app.validBackup({...old,logs:[hold]}));assert(!b.app.validBackup({...old,logs:[{...hold,value:100}]}));assert(!b.app.validBackup({...old,logs:[{...hold,holds:[-2,40]}]}));
+ assert.equal(b.app.logMetrics(hold).seconds,100);assert.equal(b.app.logMetrics(hold).longestHold,40);assert.equal(b.app.logMetrics({...hold,holds:undefined}).seconds,40);
+ const sets={id:'e004',mode:'bodysets',at:'timed-sets',date:b.app.today(),performedAt:new Date().toISOString(),sets:[{reps:25,durationSeconds:35,restAfterSeconds:80},{reps:25},{reps:25}]};
+ assert(b.app.validBackup({...old,logs:[sets]}));assert(!b.app.validBackup({...old,logs:[{...sets,sets:[{reps:25,durationSeconds:-1}]}]}));
+ const test=boot({...old,logs:[hold,sets]});assert.equal(test.app.stats('e036').bestHold,40);assert.equal(test.app.stats('e117').rangeBySide.both,12);assert.equal(test.app.hybridPerformance('e004').ratio,1);
+}

@@ -66,7 +66,7 @@ function metricsFor(track,id){
   if(!all.length&&!skipped)continue;
   const hit=all.length>0&&!skipped&&!session.partial&&all.every(r=>toN(readSet(r)?.reps)>=r.target);
   results.push({hit,best:Math.max(0,...all.map(r=>toN(readSet(r)?.reps))),date:session.completedAt});
-  if(hit){const strong=all.every(r=>toN(readSet(r)?.reps)>=r.target+2);streak+=strong?2:1;misses=0;if(streak>=2){level++;streak=0;}}
+  if(hit){const rests=all.map(r=>readSet(r)?.restAfterSeconds).filter(Number.isFinite);const strong=Number.isFinite(session.restTargetSeconds)&&rests.length>0&&rests.every(x=>x<=session.restTargetSeconds+15)&&all.every(r=>toN(readSet(r)?.reps)>=r.target+2);streak+=strong?2:1;misses=0;if(streak>=2){level++;streak=0;}}
   else{streak=0;misses++;if(misses>=3){level=Math.max(0,level-1);misses=0;}}
  }
  return {level,results};
@@ -175,7 +175,7 @@ function plan(t){
 function start(){
  const t=byTrack(view.id);if(!t||draft)return;
  const planned=plan(t);
- draft={trackId:t.id,runId:'ps-'+uid(),startedAt:new Date().toISOString(),planned,actual:[],selectedId:planned[0].id,selectedTarget:planned[0].target,restUntil:null};
+ draft={trackId:t.id,runId:'ps-'+uid(),startedAt:new Date().toISOString(),planned,actual:[],selectedId:planned[0].id,selectedTarget:planned[0].target,restTargetSeconds:t.restSec,restUntil:null};
  draftSave();view.kind='session';render();scrollTop();
 }
 function step(){
@@ -194,6 +194,7 @@ function step(){
   '<div class="fd-p-inline-edit"><label for="fd-p-reps">Actual reps</label><input id="fd-p-reps" aria-label="Actual repetitions" type="number" min="0" max="1000" step="1" value="'+draft.selectedTarget+'">'+
    (weighted?'<label for="fd-p-weight">Weight (kg)</label><input id="fd-p-weight" type="number" min="0.5" max="1000" step="0.5" value="'+(defaultWeight||'')+'" placeholder="kg">':'')+'</div>'+
   '<button class="fd-p-change" onclick="fdProgShowVariants()">Change exercise variation</button>'+
+  '<details class="fd-p-fold"><summary>Set timing (optional)</summary><input id="fd-p-set-time" type="number" inputmode="numeric" min="1" max="86400" placeholder="Seconds"><button class="fd-p-change" onclick="fdProgSetTimer(this)">Start timer</button></details>'+
   '<button class="fd-p-primary" onclick="fdProgRecordSet()">Log this set</button>'+
   '<button class="fd-p-muted" onclick="fdProgSkipSet()">Skip this set</button>'+
   '<p class="fd-p-help">You can switch exercises between any sets. FitnessDex records the actual movement, not the original target.</p>'+
@@ -319,12 +320,15 @@ window.fdProgVariant=id=>{
  draft.selectedId=id;draft.selectedTarget=prescription(t,id,draft.actual.length);draftSave();
  view.kind='session';render();scrollTop();
 };
+window.fdProgSetTimer=b=>{const field=document.getElementById('fd-p-set-time');if(!field)return;if(b.dataset.started){field.value=String(Math.max(1,Math.min(86400,Math.round((Date.now()-Number(b.dataset.started))/1000))));delete b.dataset.started;b.textContent='Start timer';}else{b.dataset.started=String(Date.now());b.textContent='Stop timer';}};
 window.fdProgRecordSet=()=>{
+ if(document.querySelector?.('.fd-p-fold [data-started]'))return alert('Stop the set timer first.');
  if(!draft||draft.actual.length>=draft.planned.length)return;
  const id=draft.selectedId,e=ex(id),reps=Number(document.getElementById('fd-p-reps')?.value);
  const weight=e?.mode==='sets'?Number(document.getElementById('fd-p-weight')?.value):null;
+ const timing=document.getElementById('fd-p-set-time')?.value||'';const durationSeconds=timing===''?null:Number(timing);if(durationSeconds!==null&&(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>86400))return alert('Enter set time in whole seconds.');
  if(!Number.isInteger(reps)||reps<1||reps>1000||e?.mode==='sets'&&(!Number.isFinite(weight)||weight<=0||weight>1000))return alert('Enter actual repetitions'+(e?.mode==='sets'?' and a positive weight':'')+'. Use Skip for an unperformed set.');
- draft.actual.push({id,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,reps,weight,performedAt:new Date().toISOString()});
+ draft.actual.push({id,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,reps,weight,...(durationSeconds!==null?{durationSeconds}:{}),performedAt:new Date().toISOString()});
  advance();
 };
 window.fdProgSkipSet=()=>{if(!draft)return;draft.actual.push({id:draft.selectedId,plannedId:draft.planned[draft.actual.length].id,target:draft.selectedTarget,skipped:true});advance();};
@@ -333,7 +337,7 @@ function advance(){
  if(i>=draft.planned.length){view.kind='review';}
  else{
   draft.selectedId=draft.planned[i].id;draft.selectedTarget=draft.planned[i].target;
-  draft.restStartedAt=Date.now();draft.restUntil=draft.restStartedAt+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
+  draft.restStartedAt=Date.now();draft.restUntil=draft.restStartedAt+(draft.restTargetSeconds||byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
  }
  draftSave();render();scrollTop();
 }
@@ -380,7 +384,7 @@ window.fdProgSave=()=>{
   const d=stamp(new Date(a.performedAt)),key=a.id+'|'+d;
   if(!grouped.has(key))grouped.set(key,{id:a.id,date:d,sets:[],refs:[]});
   const group=grouped.get(key);group.refs.push({id:a.id,target:a.target,plannedId:a.plannedId,setIndex:group.sets.length});
-  group.sets.push({reps:a.reps,...(ex(a.id).mode==='sets'?{weight:a.weight}:{}),...(Number.isInteger(a.restAfterSeconds)?{restAfterSeconds:a.restAfterSeconds}:{})});
+  group.sets.push({reps:a.reps,...(ex(a.id).mode==='sets'?{weight:a.weight}:{}),...(Number.isInteger(a.restAfterSeconds)?{restAfterSeconds:a.restAfterSeconds}:{}),...(Number.isInteger(a.durationSeconds)?{durationSeconds:a.durationSeconds}:{})});
  }
  const entries=[];
  for(const group of grouped.values()){
@@ -390,7 +394,7 @@ window.fdProgSave=()=>{
   entries.push(entry);logIds.push(at);
   refs.push(...group.refs.map(r=>({...r,logId:at})));
  }
- const savedSession={id:sessionId,trackId:t.id,completedAt:new Date().toISOString(),partial:draft.actual.length<draft.planned.length,setRefs:refs,skips:draft.actual.filter(x=>x.skipped).map(x=>({id:x.id,target:x.target})),logIds};
+ const savedSession={id:sessionId,trackId:t.id,restTargetSeconds:draft.restTargetSeconds||t.restSec,completedAt:new Date().toISOString(),partial:draft.actual.length<draft.planned.length,setRefs:refs,skips:draft.actual.filter(x=>x.skipped).map(x=>({id:x.id,target:x.target})),logIds};
  S.logs.push(...entries);S.v8.sessions.push(savedSession);
  resetDerived();
  const revoked=reconcileCompleted(),claimed=claimReady(),newMilestones=earnedMilestones().filter(x=>!beforeMilestones.has(x.id));
