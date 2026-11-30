@@ -11,7 +11,7 @@ function row(e,s,i){
   '<span class="fd-set-index">'+(i+1)+'</span>'+
   '<button type="button" class="fd-set-mark '+(done?'done':'')+'" aria-label="Set '+(i+1)+': '+(done?'clear recorded reps':'enter reps')+'" onclick="fdSetToggle(this)">'+(done?'✓':'○')+'</button>'+
   (loaded?'<label class="fd-set-input"><small>kg</small><input class="weight" type="number" min="0" max="1000" step="0.5" aria-label="Set '+(i+1)+' weight in kg" placeholder="kg" value="'+escSet(weight)+'" oninput="fdSetEdited(this)"></label>':'<span class="fd-set-body">Bodyweight</span>')+
-  '<label class="fd-set-input"><small>Reps</small><input class="reps" type="number" min="0" max="1000" step="1" aria-label="Set '+(i+1)+' repetitions" placeholder="reps" value="'+escSet(reps)+'" oninput="fdSetEdited(this)"></label>'+
+  '<div class="fd-set-reps"><button type="button" class="fd-rep-step" onclick="fdRepStep(this,-1)" aria-label="Decrease reps">−</button><label class="fd-set-input"><small>Reps</small><input class="reps" type="number" min="0" max="1000" step="1" aria-label="Set '+(i+1)+' repetitions" placeholder="reps" value="'+escSet(reps)+'" oninput="fdSetEdited(this)" onclick="fdRepTap(this)" onpointerdown="fdRepPress(this)" onpointerup="fdRepRelease()" onpointercancel="fdRepRelease()" onblur="this.dataset.manual=\'\'" ></label><button type="button" class="fd-rep-step" onclick="fdRepStep(this,1)" aria-label="Increase reps">+</button></div>'+
   '<button type="button" class="fd-set-remove" aria-label="Remove set '+(i+1)+'" onclick="fdSetRemove(this)">×</button></div>';
 }
 formSetRows=function(e,existing){
@@ -19,6 +19,16 @@ formSetRows=function(e,existing){
  const s=Array.isArray(existing?.sets)&&existing.sets.length?existing.sets:Array.from({length:3},()=>({weight:'',reps:''}));
  return '<div class="fd-set-grid">'+s.map((entry,i)=>row(e,entry,i)).join('')+'</div>';
 };
+let pressTimer=null;
+function changeReps(input,delta){
+ if(!input)return;
+ input.value=String(Math.max(0,Math.min(1000,(Number(input.value)||0)+delta)));
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+}
+window.fdRepStep=(button,delta)=>changeReps(button.closest('.fd-set-row')?.querySelector('.reps'),delta);
+window.fdRepTap=input=>{if(input.dataset.manual!=='yes')changeReps(input,1);};
+window.fdRepRelease=()=>{if(pressTimer!==null)clearTimeout(pressTimer);pressTimer=null;};
+window.fdRepPress=input=>{window.fdRepRelease();pressTimer=setTimeout(()=>{input.dataset.manual='yes';input.focus();try{input.select();}catch(e){}},500);};
 window.fdSetEdited=function(input){
  const r=input.closest('.fd-set-row');if(!r)return;
  const done=Number(r.querySelector('.reps')?.value)>0;r.classList.toggle('fd-set-done',done);

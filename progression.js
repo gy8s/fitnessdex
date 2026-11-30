@@ -200,7 +200,7 @@ function rest(){
  const left=Math.max(0,Math.ceil((draft.restUntil-Date.now())/1000)),previous=draft.actual[draft.actual.length-1],miss=previous&&!previous.skipped&&previous.reps<previous.target;
  return '<section class="fd-p-page fd-p-restscreen"><button class="fd-p-back" onclick="fdProgPause()">‹ Save for later</button><div class="fd-p-heading"><small>RECOVER</small><h1>Rest before your next set</h1></div>'+
   '<strong class="fd-p-restclock" id="fd-p-rest-count">'+formatTime(left)+'</strong>'+
-  (previous&&!previous.skipped?'<div class="fd-v3-rest-status '+(miss?'is-adjusted':'is-met')+'"><span aria-hidden="true">'+(miss?'↗':'✓')+'</span><div><strong>Set logged · '+previous.reps+' / '+previous.target+' reps</strong><small>'+(miss?'You can switch to another variation next.':'Target met. Recover before continuing.')+'</small></div></div>':'')+
+  (previous&&!previous.skipped?'<div class="fd-v3-rest-status '+(miss?'is-adjusted':'is-met')+'"><span aria-hidden="true">'+(miss?'↗':'✓')+'</span><div><strong>Set logged · '+previous.reps+' / '+previous.target+' reps</strong><small>'+(miss?'You can switch to another variation next.':previous.reps>previous.target?'Target exceeded by '+(previous.reps-previous.target)+' reps. Recover before continuing.':'Target met. Recover before continuing.')+'</small></div></div>':'')+
   (miss?'<p class="fd-p-help">Missed targets don’t erase your session. Rest or change variation as needed.</p>':'<p class="fd-p-help">Rest as needed. You can continue or end the session without penalty.</p>')+
   '<button class="fd-p-primary" onclick="fdProgContinue()">Next set</button><button class="fd-p-change" onclick="fdProgAddRest()">+ 30 seconds</button><button class="fd-p-muted" onclick="fdProgFinishEarly()">Finish session now</button></section>';
 }
@@ -214,9 +214,10 @@ function review(){
  const completed=draft.actual.filter(x=>!x.skipped);
  const sum=completed.reduce((a,x)=>a+x.reps,0);
  const hit=completed.filter(x=>x.reps>=x.target).length;
+ const exceeded=completed.filter(x=>x.reps>x.target).length;
  return '<section class="fd-p-page fd-p-review">'+
   '<div class="fd-p-heading"><small>SESSION REVIEW</small><h1>Ready to save?</h1><p>Check the movements and repetitions you actually performed.</p></div>'+
-  '<div class="fd-v3-recap"><div><b>'+sum+'</b><span>repetitions</span></div><div><b>'+completed.length+'</b><span>sets logged</span></div><div><b>'+hit+'</b><span>targets met</span></div></div>'+
+  '<div class="fd-v3-recap"><div><b>'+sum+'</b><span>repetitions</span></div><div><b>'+completed.length+'</b><span>sets logged</span></div><div><b>'+hit+'</b><span>targets met</span></div></div>'+(exceeded?'<p class="fd-p-help">'+exceeded+' set'+(exceeded===1?'':'s')+' above target.</p>':'')+
   '<div class="fd-v3-review-list">'+draft.actual.map((x,i)=>'<div class="fd-v3-review-row '+(x.skipped?'is-skipped':x.reps>=x.target?'is-met':'is-adjusted')+'">'+
      '<span class="fd-v3-review-marker">'+(x.skipped?'–':x.reps>=x.target?'✓':'•')+'</span><div><small>SET '+(i+1)+'</small><strong>'+(x.skipped?'Skipped':escP(ex(x.id)?.name||x.id))+'</strong></div>'+
      '<b>'+(x.skipped?'—':x.reps+'<small> / '+x.target+' reps</small>')+'</b></div>').join('')+'</div>'+
@@ -320,11 +321,11 @@ function advance(){
  if(i>=draft.planned.length){view.kind='review';}
  else{
   draft.selectedId=draft.planned[i].id;draft.selectedTarget=draft.planned[i].target;
-  draft.restUntil=Date.now()+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
+  draft.restStartedAt=Date.now();draft.restUntil=draft.restStartedAt+(byTrack(draft.trackId)?.restSec||90)*1000;view.kind='rest';
  }
  draftSave();render();scrollTop();
 }
-window.fdProgContinue=()=>{if(!draft)return;stopTick();draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
+window.fdProgContinue=()=>{if(!draft)return;stopTick();const prev=draft.actual[draft.actual.length-1];if(prev&&!prev.skipped&&Number.isFinite(draft.restStartedAt))prev.restAfterSeconds=Math.max(0,Math.min(86400,Math.round((Date.now()-draft.restStartedAt)/1000)));draft.restStartedAt=null;draft.restUntil=null;view.kind='session';draftSave();render();scrollTop();};
 window.fdProgAddRest=()=>{if(!draft)return;draft.restUntil=Math.max(Date.now(),draft.restUntil||0)+30000;draftSave();render();};
 window.fdProgFinishEarly=()=>{if(!draft)return;stopTick();view.kind='review';render();};
 window.fdProgPause=()=>{if(!draft)return;stopTick();draftSave();view={kind:'hub',id:draft.trackId,exercise:byTrack(draft.trackId)?.baseId};tab='progression';render();scrollTop();};
@@ -349,7 +350,7 @@ window.fdProgSave=()=>{
   const d=stamp(new Date(a.performedAt)),key=a.id+'|'+d;
   if(!grouped.has(key))grouped.set(key,{id:a.id,date:d,sets:[],refs:[]});
   const group=grouped.get(key);group.refs.push({id:a.id,target:a.target,plannedId:a.plannedId,setIndex:group.sets.length});
-  group.sets.push(ex(a.id).mode==='sets'?{reps:a.reps,weight:a.weight}:{reps:a.reps});
+  group.sets.push({...ex(a.id).mode==='sets'?{reps:a.reps,weight:a.weight}:{reps:a.reps},...(Number.isFinite(a.restAfterSeconds)?{restAfterSeconds:a.restAfterSeconds}:{})});
  }
  const entries=[];
  for(const group of grouped.values()){

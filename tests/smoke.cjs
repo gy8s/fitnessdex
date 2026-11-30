@@ -180,3 +180,27 @@ function verifyReminders(){
  })();
 }
 verifyReminders().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Catalogue extension: existing IDs remain valid; every reference path resolves.
+const catalogue=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);const PATHS=/)[1]);
+const referenceRoutes=JSON.parse(html.match(/const VISUAL_PATHS=(\[[^\n]*\]);/)[1]);
+assert.equal(new Set(catalogue.map(e=>e.id)).size,catalogue.length);
+for(let i=1;i<=148;i++)assert(catalogue.some(e=>e.id==='e'+String(i).padStart(3,'0')));
+for(const route of referenceRoutes)for(const id of route.stages.flat())assert(catalogue.some(e=>e.id===id));
+for(const name of ['Wall sit','Forward arm circles','Backward arm circles','High knees'])assert(catalogue.some(e=>e.name===name&&e.mode==='time'));
+
+// New hold records must preserve total volume without inflating continuous PBs.
+const hboot=boot(sample());
+const baseHold={at:'hold-test',id:'e017',mode:'time',date:hboot.app.today(),performedAt:new Date().toISOString(),value:40,holds:[25,40,35]};
+const holdSave={...hboot.app.state(),logs:[baseHold]};
+assert(hboot.app.validBackup(holdSave));
+assert(!hboot.app.validBackup({...holdSave,logs:[{...baseHold,value:100}]}));
+assert(!hboot.app.validBackup({...holdSave,logs:[{...baseHold,holds:[-1,40]}]}));
+const holdContext=vm.createContext({n:x=>Number.isFinite(Number(x))?Number(x):0});
+const appScript=codeScripts[1];
+const holdCode=appScript.slice(appScript.indexOf('function holdDurations('),appScript.indexOf('function completedLogs('));
+vm.runInContext(holdCode,holdContext);
+const holdMetrics=holdContext.logMetrics(baseHold);
+assert.equal(holdMetrics.seconds,100);assert.equal(holdMetrics.longestHold,40);
+assert.equal(holdContext.logMetrics({...baseHold,holds:undefined}).longestHold,40);
+assert.equal(holdContext.logMetrics({...baseHold,holds:undefined}).seconds,40);
