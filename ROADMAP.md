@@ -173,3 +173,20 @@ No automatic activity inference from silence, no compulsory workouts, no escalat
 ### v0.7.1 safety refinement
 
 Each guided draft has a stable session ID before the first set. The save function checks whether that exact session is already in the saved history before creating any exercise records; this prevents a re-opened draft from duplicating a completed session. Persistence badges require distinct training days so several sessions on one day cannot earn long-term consistency awards by themselves.
+
+## Playtesting backlog — 30 November 2026
+
+### Release gates (do not merge until verified)
+- [ ] Test installed Android PWA: authentication persistence, offline sync, interrupted saves, conflicts, updates and recovery; never discard existing data.
+- [ ] Consolidate cloud/device status, account controls, export and restore in a single Data & backups screen. Verify login recovery without logging credentials or tokens.
+- [ ] Multi-hold exercise records: start/stop/repeat, manual entry, longest uninterrupted and total hold; preserve legacy single holds and distinguish continuous-hold awards from total duration.
+- [ ] Optional set timing, actual rest duration, additional sets, above-target feedback and adaptive timed progression. Keep rest duration informational initially.
+- [ ] Link range/distance measurements to working sets without awarding duplicate XP. Support left/right records and optional measurements.
+- [ ] Rep controls: tap count to increment, compact plus/minus, long press and keyboard-accessible manual entry.
+- [x] Expand exercise catalogue and eleven reference-inspired pathways, append IDs only; add wall sit, forward/back arm circles and high knees.
+- [ ] Reconcile approximate HC matches (row angle, assisted pistol, bent-knee bench dip, deep lunge, full seated twist); preserve historic exercise definitions. Check all instructions against demonstrations before release; advanced moves require appropriate precautions.
+- [ ] Add exercise-specific warm-ups (separate from working sets), tutorial links, reference media coverage and media backup/recovery; use licensed assets or original demonstrations.
+- [ ] Review XP and existing attribute levelling, add exercise-specific mastery tiers, family trophies, readiness recommendations without locks, progress indicators and clickable awards. Derive mastery from actual sets/holds and avoid double XP.
+- [ ] Health Connect integration/insights: verify Android bridge availability, user permissions and deduplication; distinguish HC (Hybrid Calisthenics) reference content from Health Connect data.
+
+Reference pathways: https://www.hybridcalisthenics.com/pushups ; https://www.hybridcalisthenics.com/pullups ; https://www.hybridcalisthenics.com/squats ; https://www.hybridcalisthenics.com/legraises ; https://www.hybridcalisthenics.com/bridges ; https://www.hybridcalisthenics.com/twists ; https://www.hybridcalisthenics.com/grip ; https://www.hybridcalisthenics.com/lunges ; https://www.hybridcalisthenics.com/elbowlevers ; https://www.hybridcalisthenics.com/clutchflags ; https://www.hybridcalisthenics.com/dips . No third-party media copied. Existing attributes already have XP levels; don't introduce a parallel XP system.

@@ -180,3 +180,11 @@ function verifyReminders(){
  })();
 }
 verifyReminders().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Catalogue extension: existing IDs remain valid; every reference path resolves.
+const catalogue=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);const PATHS=/)[1]);
+const referenceRoutes=JSON.parse(html.match(/const VISUAL_PATHS=(\[[^\n]*\]);/)[1]);
+assert.equal(new Set(catalogue.map(e=>e.id)).size,catalogue.length);
+for(let i=1;i<=148;i++)assert(catalogue.some(e=>e.id==='e'+String(i).padStart(3,'0')));
+for(const route of referenceRoutes)for(const id of route.stages.flat())assert(catalogue.some(e=>e.id===id));
+for(const name of ['Wall sit','Forward arm circles','Backward arm circles','High knees'])assert(catalogue.some(e=>e.name===name&&e.mode==='time'));
